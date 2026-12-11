@@ -1,0 +1,15 @@
+#!/bin/sh
+# Scans every commit about to be pushed, when SWEEP_ON_PUSH=true. git supplies the refs on stdin.
+set -e
+node tools/hook-tests.mjs LOCAL_TESTING_ON_PUSH </dev/null
+
+zero=0000000000000000000000000000000000000000
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue    # branch deletion
+  if [ "$remote_sha" = "$zero" ]; then
+    node tools/sweep.mjs --gate SWEEP_ON_PUSH --range "$local_sha" --not --remotes </dev/null
+  else
+    node tools/sweep.mjs --gate SWEEP_ON_PUSH --range "$remote_sha..$local_sha" </dev/null
+  fi
+done

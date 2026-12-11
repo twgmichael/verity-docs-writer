@@ -1,0 +1,49 @@
+// Advanced mode scan for Laravel Nova. Runs after the Laravel scans.
+
+import path from 'node:path';
+import { bundle, chunk, collectFiles } from '../../tools/files.mjs';
+import { holdSecrets } from '../../tools/safety.mjs';
+
+
+export async function scan({ root, step, ask, load, batchSize }) {
+  await step('nova-resources.json', async () => {
+    const held = [];
+    const php = async (dir, excludeDirs) => {
+      const found = holdSecrets(await collectFiles(dir, { ext: '.php', excludeDirs }));
+      for (const f of found.held) {
+        const file = path.relative(root, path.join(dir, f.path)).replace(/\\/g, '/');
+        held.push({ path: file, reason: f.reason });
+        console.log(`  ↳ not sent, ${f.reason}: ${file}`);
+      }
+      return found.safe;
+    };
+    const base = path.join(root, 'app/Nova');
+    const groups = [
+      ['central', [...await php(path.join(base, 'Central')), ...await php(base, ['Central', 'Tenant'])]],
+      ['tenant', await php(path.join(base, 'Tenant'))],
+    ];
+    const models = JSON.stringify(await load('models.json'), null, 2);
+    const resources = [];
+    for (const [context, files] of groups) {
+      for (const [i, batch] of chunk(files, batchSize).entries()) {
+        const result = await ask('nova-resource-scanner', `${context} batch ${i + 1}`, [
+          `Multi-context mode. Context: ${context} resources only.`, '', '=== models.json ===', models, '', bundle(batch),
+        ]);
+        resources.push(...(result.resources || []));
+      }
+    }
+    return {
+      resource_count: resources.length,
+      central_resource_count: resources.filter((r) => r.context === 'central').length,
+      tenant_resource_count: resources.filter((r) => r.context === 'tenant').length,
+      resources,
+      files_skipped: held,
+    };
+  });
+}
+
+// What will be held back for safety, known before any request.
+export async function preview(root) {
+  const files = await collectFiles(path.join(root, 'app/Nova'), { ext: '.php' });
+  return holdSecrets(files.map((f) => ({ ...f, relPath: `app/Nova/${f.relPath.replace(/\\/g, '/')}` }))).held;
+}

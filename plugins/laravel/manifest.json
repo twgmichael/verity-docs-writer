@@ -1,0 +1,67 @@
+{
+  "plugin_id": "laravel",
+  "display_name": "Laravel",
+  "description": "Scans a Laravel application's Eloquent models, routes, and database schema. No admin panel assumed. Multi-tenancy (central/tenant split) is detected, not assumed — single-context apps get a flat manifest.",
+
+  "detection": {
+    "strategy": "any",
+    "signals": [
+      { "type": "file_content", "file": "composer.json", "pattern": "\"laravel/framework\"" },
+      { "type": "file_glob", "pattern": "artisan" }
+    ]
+  },
+
+  "framework_signals": {
+    "tenancy_stancl": [
+      { "type": "file_content", "file": "composer.json", "pattern": "\"stancl/tenancy\"" }
+    ],
+    "tenancy_directory_convention": [
+      { "type": "directory_glob", "pattern": "**/Central/**" },
+      { "type": "directory_glob", "pattern": "**/Tenant/**" }
+    ]
+  },
+
+  "scanners": [
+    {
+      "prompt": "model-scanner",
+      "input": "app/**/Models/**/*.php (or app/Models by default Laravel convention)",
+      "output_manifest": "models.json"
+    },
+    {
+      "prompt": "route-scanner",
+      "input": "routes/**/*.php",
+      "output_manifest": "routes.json"
+    },
+    {
+      "prompt": "schema-scanner",
+      "input": "database/migrations/**/*.php",
+      "output_manifest": "schema.json"
+    }
+  ],
+
+  "manifest_contract_note": "All three scanners emit output conforming to the shared {entities: [], relationships: [], metadata: {}} manifest shape, plus scanner-specific detail fields documented in each prompt file.",
+
+  "context_model": {
+    "note": "Central/tenant split is only applied when a tenancy_stancl or tenancy_directory_convention signal fires during Phase 1 detection. Otherwise every entity gets a single context.",
+    "multi_context": {
+      "enabled_by": ["tenancy_stancl", "tenancy_directory_convention"],
+      "values": ["central", "tenant"],
+      "default_when_ambiguous": "central"
+    },
+    "single_context_value": "app"
+  },
+
+  "pages": {
+    "Home.md": "*",
+    "Database-Schema.md": ["schema.json", "models.json"],
+    "Models.md": ["models.json"],
+    "Routes.md": ["routes.json"]
+  },
+
+  "extends_by": ["laravel-nova"],
+
+  "hard_rules_paths": {
+    "read_only": ["app/", "database/", "routes/", "config/"],
+    "note": "These are Laravel's default directory conventions. Confirm they exist at Phase 1 rather than assuming — a project may relocate them via composer.json autoload paths."
+  }
+}

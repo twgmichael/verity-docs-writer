@@ -1,0 +1,34 @@
+name: sweep
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    env:
+      # The sweep fails without this. GitHub withholds secrets from pull requests
+      # opened from forks, so those fail too.
+      SWEEP_PRIVATE_TERMS: ${{ secrets.SWEEP_PRIVATE_TERMS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: node tools/sweep.mjs --all
+      - name: Check every commit in the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: |
+          node tools/sweep.mjs --range "$RANGE"
+          node tools/check-dco.mjs --range "$RANGE"

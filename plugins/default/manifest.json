@@ -1,0 +1,15 @@
+{
+  "plugin_id": "default",
+  "display_name": "General",
+  "description": "Reads any source code when no other plugin covers it. Used automatically.",
+  "detection": { "strategy": "fallback", "signals": [] },
+  "scanners": [
+    { "prompt": "source-scanner", "input": "source files no other plugin covers", "output_manifest": "source.json" }
+  ],
+  "pages": {
+    "Home.md": "*",
+    "Components.md": ["source.json"],
+    "Entry-Points.md": ["source.json"],
+    "Data.md": ["source.json"]
+  }
+}

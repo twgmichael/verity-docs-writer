@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+node tools/sweep.mjs --gate SWEEP_ON_COMMIT --staged
+node tools/hook-tests.mjs LOCAL_TESTING_ON_COMMIT

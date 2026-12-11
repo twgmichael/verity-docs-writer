@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+node tools/check-dco.mjs --message "$1"
+node tools/sweep.mjs --gate SWEEP_ON_COMMIT --message "$1"

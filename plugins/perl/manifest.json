@@ -1,0 +1,55 @@
+{
+  "plugin_id": "perl",
+  "display_name": "Perl",
+  "description": "Reads basic Perl projects: modules, scripts and CGI. Frameworks are not covered.",
+  "detection": {
+    "strategy": "any",
+    "signals": [
+      {
+        "type": "file_extension",
+        "pattern": "*.pl",
+        "min_count": 1
+      },
+      {
+        "type": "file_extension",
+        "pattern": "*.pm",
+        "min_count": 1
+      },
+      {
+        "type": "file_extension",
+        "pattern": "*.cgi",
+        "min_count": 1
+      },
+      {
+        "type": "file_glob",
+        "pattern": "cpanfile"
+      },
+      {
+        "type": "file_glob",
+        "pattern": "Makefile.PL"
+      }
+    ]
+  },
+  "not_with": [
+    "laravel"
+  ],
+  "scanners": [
+    {
+      "prompt": "perl-scanner",
+      "input": "Perl files and cpanfile",
+      "output_manifest": "perl.json"
+    }
+  ],
+  "pages": {
+    "Home.md": "*",
+    "Components.md": [
+      "perl.json"
+    ],
+    "Entry-Points.md": [
+      "perl.json"
+    ],
+    "Data.md": [
+      "perl.json"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+# Run state and generated drafts: may describe the scanned codebase
+state/
+drafts/
+
+# Secrets and private scanner terms
+.env
+.env.*
+!.env.example
+.sweep-private
+
+# Node
+node_modules/
+
+# Logs and run artifacts
+logs/
+verity.pid
+
+# OS files
+.DS_Store
+Thumbs.db

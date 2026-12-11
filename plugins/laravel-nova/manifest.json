@@ -1,0 +1,43 @@
+{
+  "plugin_id": "laravel-nova",
+  "display_name": "Laravel Nova",
+  "description": "Extends the base laravel plugin with Laravel Nova admin-panel resource scanning. Only activates on projects that are already Laravel AND have Nova installed.",
+
+  "depends_on": ["laravel"],
+
+  "detection": {
+    "strategy": "all",
+    "signals": [
+      { "type": "plugin_active", "pattern": "laravel" },
+      { "type": "file_content", "file": "composer.json", "pattern": "\"laravel/nova\"" }
+    ]
+  },
+
+  "scanners": [
+    {
+      "prompt": "nova-resource-scanner",
+      "input": "app/Nova/**/*.php",
+      "output_manifest": "nova-resources.json",
+      "reads_manifest": "models.json",
+      "reads_manifest_note": "Cross-references each Resource's $model binding against the base laravel plugin's models.json to confirm the bound model actually exists and to pull its context (central/tenant or app)."
+    }
+  ],
+
+  "manifest_contract_note": "Output conforms to the shared {entities: [], relationships: [], metadata: {}} manifest shape, plus the Nova-specific detail fields documented in nova-resource-scanner.md.",
+
+  "context_model": {
+    "note": "Nova has no tenancy concept of its own — it inherits context_mode (single vs multi) from the base laravel plugin's Phase 1 detection result, passed through to this scanner via the calling prompt.",
+    "inherits_from": "laravel"
+  },
+
+  "pages": {
+    "Nova-Resources.md": ["nova-resources.json"]
+  },
+
+  "composition_note": "This plugin does not duplicate model/route/schema scanning — it assumes the laravel plugin already ran in the same Phase 2 discovery pass and reuses its models.json manifest. If laravel-nova is selected without laravel being active, Phase 1 detection should treat this as a configuration error, since Nova cannot be documented without its underlying Eloquent models.",
+
+  "hard_rules_paths": {
+    "read_only": ["app/Nova/"],
+    "note": "In addition to the base laravel plugin's read-only paths (app/, database/, routes/, config/), which still apply."
+  }
+}

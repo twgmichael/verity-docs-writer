@@ -1,0 +1,164 @@
+// Advanced mode scans for Laravel. Single-context apps are filed as "central",
+// because the page and test guidance count central and tenant.
+
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { bundle, chunk, collectFiles } from '../../tools/files.mjs';
+import { holdSecrets, secretReason } from '../../tools/safety.mjs';
+import { splitRoutes } from './route-groups.mjs';
+
+const MODE = 'Multi-context mode.';
+const inContext = (items, context) => items.filter((x) => x.context === context).length;
+
+export async function scan({ root, step, ask, batchSize }) {
+  // Files held back for a possible secret, gathered for the step being built.
+  let held = [];
+  const hold = (path_, reason) => {
+    held.push({ path: path_, reason });
+    console.log(`  ↳ not sent, ${reason}: ${path_}`);
+  };
+  const php = async (dir, excludeDirs) => {
+    const found = holdSecrets(await collectFiles(dir, { ext: '.php', excludeDirs }));
+    for (const f of found.held) hold(path.relative(root, path.join(dir, f.path)).replace(/\\/g, '/'), f.reason);
+    return found.safe;
+  };
+
+  await step('models.json', async () => {
+    held = [];
+    const base = path.join(root, 'app/Models');
+    const groups = [
+      ['central', [...await php(path.join(base, 'Central')), ...await php(base, ['Central', 'Tenant'])]],
+      ['tenant', await php(path.join(base, 'Tenant'))],
+    ];
+    const models = [];
+    for (const [context, files] of groups) {
+      for (const [i, batch] of chunk(files, batchSize).entries()) {
+        const result = await ask('model-scanner', `${context} batch ${i + 1}`, [`${MODE} Context: ${context} models only.`, '', bundle(batch)]);
+        models.push(...(result.models || []));
+      }
+    }
+    return {
+      model_count: models.length,
+      central_model_count: inContext(models, 'central'),
+      tenant_model_count: inContext(models, 'tenant'),
+      models,
+      files_skipped: held,
+    };
+  });
+
+  await step('routes.json', async () => {
+    held = [];
+    const { central, tenant } = splitRoutes(await php(path.join(root, 'routes')));
+    console.log(`  ↳ route files: ${central.length} central, ${tenant.length} tenant`);
+    let middleware = '';
+    for (const candidate of MIDDLEWARE) {
+      try {
+        const text = await fs.readFile(path.join(root, candidate), 'utf8');
+        const reason = secretReason(candidate, text);
+        if (reason) hold(candidate, reason);
+        else {
+          middleware = `\n=== MIDDLEWARE CONFIG: ${candidate} ===\n${text}`;
+          break;
+        }
+      } catch { /* try the next one */ }
+    }
+    const found = await ask('route-scanner', 'all', [MODE, '=== CENTRAL ROUTES ===', bundle(central), '', '=== TENANT ROUTES ===', bundle(tenant), middleware]);
+    return { ...found, files_skipped: held };
+  });
+
+  await step('schema.json', async () => {
+    held = [];
+    const base = path.join(root, 'database/migrations');
+    const central = await php(base, ['tenant']);
+    const tenant = await php(path.join(base, 'tenant'));
+    const tables = async (files, context, key) => {
+      const found = [];
+      for (const [i, batch] of chunk(files, batchSize).entries()) {
+        const result = await ask('schema-scanner', `${context} batch ${i + 1}`, [
+          `${MODE} These are ${context.toUpperCase()} migrations only. Produce ${key}.`,
+          'Files are in chronological order.', '', bundle(batch),
+        ]);
+        found.push(...(result[key] || result.central_tables || result.tables || []));
+      }
+      return found;
+    };
+    return {
+      central_migration_count: central.length,
+      tenant_migration_count: tenant.length,
+      files_skipped: held,
+      central_tables: await tables(central, 'central', 'central_tables'),
+      tenant_tables: await tables(tenant, 'tenant', 'tenant_tables'),
+    };
+  });
+}
+
+const MIDDLEWARE = ['app/Http/Kernel.php', 'app/Providers/RouteServiceProvider.php', 'bootstrap/app.php'];
+
+// What will be held back for safety, known before any request.
+export async function preview(root) {
+  const files = [];
+  for (const dir of ['app/Models', 'routes', 'database/migrations']) {
+    for (const f of await collectFiles(path.join(root, dir), { ext: '.php' })) files.push({ ...f, relPath: `${dir}/${f.relPath.replace(/\\/g, '/')}` });
+  }
+  for (const relPath of MIDDLEWARE) {
+    try { files.push({ relPath, content: await fs.readFile(path.join(root, relPath), 'utf8') }); } catch { /* not there */ }
+  }
+  return holdSecrets(files).held;
+}
+
+// One entry per table: columns, indexes and keys from later batches are added.
+function mergeTables(tables) {
+  const map = new Map();
+  const add = (target, extra, key) => {
+    const seen = new Set(target.map((x) => x[key]));
+    for (const item of extra || []) {
+      if (item[key] && !seen.has(item[key])) { target.push(item); seen.add(item[key]); }
+    }
+    return target;
+  };
+  for (const table of tables) {
+    const name = table.table_name;
+    if (!map.has(name)) { map.set(name, { ...table, columns: [...(table.columns || [])] }); continue; }
+    const existing = map.get(name);
+    add(existing.columns, table.columns, 'name');
+    if (Array.isArray(table.indexes)) existing.indexes = add(existing.indexes || [], table.indexes, 'name');
+    if (Array.isArray(table.foreign_keys)) existing.foreign_keys = add(existing.foreign_keys || [], table.foreign_keys, 'column');
+  }
+  return [...map.values()];
+}
+
+// Corrects counts and duplicates from the model, and cross-references models with
+// migrations. Safe to run again on a resumed run.
+export async function finish({ load, save }) {
+  const routes = await load('routes.json');
+  const list = routes.routes || [];
+  routes.route_count = list.length;
+  routes.central_route_count = inContext(list, 'central');
+  routes.tenant_route_count = inContext(list, 'tenant');
+  await save('routes.json', routes);
+
+  const schema = await load('schema.json');
+  const { models = [] } = await load('models.json');
+  const real = (tables) => mergeTables((tables || []).filter((t) => !t.notes?.includes('No migration file found')));
+  schema.central_tables = real(schema.central_tables);
+  schema.tenant_tables = real(schema.tenant_tables);
+  schema.central_table_count = schema.central_tables.length;
+  schema.tenant_table_count = schema.tenant_tables.length;
+
+  const known = new Set([...schema.central_tables, ...schema.tenant_tables].map((t) => t.table_name));
+  const baseClasses = new Set(['Model', 'BaseModel', 'AbstractModel']);
+  schema.model_only_tables = [];
+  for (const model of models) {
+    if (!model.table || known.has(model.table) || baseClasses.has(model.class)) continue;
+    known.add(model.table);
+    schema.model_only_tables.push({
+      table_name: model.table,
+      model_fqn: model.fqn,
+      model_class: model.class,
+      context: model.context,
+      notes: 'No migration file found. Table confirmed by model definition only.',
+    });
+  }
+  await save('schema.json', schema);
+  console.log(`  ↳ routes: ${list.length}; tables: ${schema.central_table_count} central, ${schema.tenant_table_count} tenant; model-only: ${schema.model_only_tables.length}`);
+}
