@@ -1,4 +1,6 @@
 #!/bin/sh
+# verity-docs-writer hook
 set -e
+eval "$(node tools/session.mjs commit-msg)"
 node tools/check-dco.mjs --message "$1"
 node tools/sweep.mjs --gate SWEEP_ON_COMMIT --message "$1"

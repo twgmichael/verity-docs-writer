@@ -136,8 +136,13 @@ export function createLlm(providers, {
   attempts = Number.parseInt(env.VERITY_RETRY_ATTEMPTS || '', 10) || 4,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   senders = { anthropic: anthropicSender, openai: openAiSender },
+  onEvent = () => {},
 } = {}) {
   const chain = providers.map((p) => ({ ...p, send: senders[p.name](p, env), rejected: false }));
+
+  // What happens is also reported to onEvent, for the run summary and capture. A
+  // listener that fails never stops a request.
+  const report = (event) => { try { onEvent(event); } catch { /* counting must not break a run */ } };
 
   async function complete({ tier = 'standard', label = 'model', ...request }) {
     let lastError;
@@ -151,22 +156,28 @@ export function createLlm(providers, {
           const response = await provider.send({ ...request, model });
           const { input_tokens: input = '?', output_tokens: output = '?' } = response.usage ?? {};
           console.log(`  ↳ ${label} response: stop=${response.stop_reason} in=${input} out=${output} ms=${Date.now() - started}`);
+          report({ type: 'call', label, tier, provider: provider.name, model, usage: response.usage, ms: Date.now() - started, request: { tier, label, ...request }, response });
           return response;
         } catch (err) {
           lastError = err;
           const status = err?.status;
           console.warn(`  ↳ ${label} failed: ${provider.name} ${status ? `HTTP ${status}` : 'network or timeout'}: ${String(err.message).slice(0, 200)}`);
+          report({ type: 'failure', label, tier, provider: provider.name, model, status });
           if (!retryable(status) || attempt === attempts) {
             // A refused key will not start working later in the run.
             if ((status === 401 || status === 403) && index < usable.length - 1) provider.rejected = true;
             break;
           }
+          report({ type: 'retry', label, tier, provider: provider.name, model });
           const after = Number.parseInt(err?.headers?.['retry-after'] ?? '', 10);
           await sleep(Number.isFinite(after) ? after * 1000 : Math.min(120000, 2000 * 2 ** (attempt - 1)));
         }
       }
       const next = usable[index + 1];
-      if (next) console.warn(`  ↳ ${label}: falling back from ${provider.name} to ${next.name}`);
+      if (next) {
+        console.warn(`  ↳ ${label}: falling back from ${provider.name} to ${next.name}`);
+        report({ type: 'fallback', label, tier, from: provider.name, to: next.name });
+      }
     }
     throw lastError;
   }

@@ -1,53 +1,9 @@
-// Runs the whole pipeline against the stub provider, in a throwaway copy of this
-// folder so no drafts or state land in the real one.
-
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PAGES = ['Database-Schema.md', 'Home.md', 'Models.md', 'Nova-Resources.md', 'Routes.md'];
-
-function setupRun(home, repo, providerEnv, ...args) {
-  const preload = pathToFileURL(path.join(ROOT, 'test', 'stub-provider.mjs')).href;
-  // Blank every provider setting so nothing from the developer's shell leaks in.
-  const blank = Object.fromEntries(['STUB_REJECT', 'STUB_RECORD', 'STUB_REVIEW', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'LLM_PRIMARY_PROVIDER', 'LLM_FALLBACK_PROVIDER', 'ANTHROPIC_MODEL', 'OPENAI_MODEL', 'VERITY_MAX_FILES', 'VERITY_MAX_FILE_KB'].map((k) => [k, '']));
-  return spawnSync(process.execPath,
-    ['--import', preload, 'run-verity.mjs', '--repo', repo, ...args],
-    { cwd: home, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...blank, ...providerEnv, VERITY_LOG_DIR: path.join(home, '..', 'logs') } });
-}
-
-// A copy of Verity and a minimal Laravel project, both thrown away afterwards.
-function setup(t, providerEnv = { ANTHROPIC_API_KEY: 'stub' }) {
-  const tmp = mkdtempSync(path.join(tmpdir(), 'pipeline-'));
-  t.after(() => rmSync(tmp, { recursive: true, force: true }));
-  const home = path.join(tmp, 'verity');
-  for (const item of ['run-verity.mjs', 'models.json', 'package.json', 'prompts', 'plugins', 'tools']) {
-    cpSync(path.join(ROOT, item), path.join(home, item), { recursive: true });
-  }
-  symlinkSync(path.join(ROOT, 'node_modules'), path.join(home, 'node_modules'), 'dir');
-
-  const repo = path.join(tmp, 'app.example.test');
-  for (const dir of ['app/Nova', 'app/Models', 'routes', 'database/migrations']) {
-    mkdirSync(path.join(repo, dir), { recursive: true });
-  }
-  writeFileSync(path.join(repo, 'routes', 'web.php'), '<?php\n');
-  writeFileSync(path.join(repo, 'composer.json'), '{"require":{"laravel/framework":"*","laravel/nova":"*"}}');
-
-  const run = (...args) => setupRun(home, repo, providerEnv, ...args);
-  const drafts = () => readdirSync(path.join(home, 'drafts')).sort();
-  const ok = (result) => assert.equal(result.status, 0, result.stdout + result.stderr);
-  return { tmp, repo, home, run, drafts, ok };
-}
-
-function assertPages(home, folder) {
-  assert.deepEqual(readdirSync(path.join(home, 'drafts', folder)).sort(), PAGES);
-  for (const page of PAGES) assert.equal(readFileSync(path.join(home, 'drafts', folder, page), 'utf8'), '# Stub page\n');
-}
+import { PAGES, ROOT, assertPages, setup, setupRun } from './harness.mjs';
 
 // Regression: only routes/central and routes/tenant were read, so a standard
 // Laravel app was documented with no routes.

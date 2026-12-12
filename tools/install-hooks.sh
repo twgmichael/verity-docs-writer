@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copies the hooks in githooks/ into this clone. Run it yourself, once per clone.
-# An existing hook with different content is left alone.
+# A hook that is already Verity's own (it runs one of Verity's tools) is updated.
+# Any other existing hook with different content is left alone.
 set -eu
 
 root=$(git rev-parse --show-toplevel)
@@ -12,9 +13,13 @@ status=0
 for hook in githooks/*; do
   target="$dest/$(basename "$hook")"
   if [ -e "$target" ] && ! cmp -s "$hook" "$target"; then
-    echo "Skipped: $target already exists and differs. Merge it by hand." >&2
-    status=1
-    continue
+    if grep -qE 'tools/(sweep|check-dco|hook-tests|add-signoff|session)\.mjs' "$target"; then
+      echo "Updated: $target (was an older Verity hook)"
+    else
+      echo "Skipped: $target already exists and differs. Merge it by hand." >&2
+      status=1
+      continue
+    fi
   fi
   cp "$hook" "$target"
   chmod +x "$target"

@@ -119,6 +119,8 @@ Set these in `.env` or in your shell.
 | `SWEEP_ON_COMMIT`, `SWEEP_ON_PUSH` | `true` runs the secret scan from the git hooks |
 | `LOCAL_TESTING_ON_COMMIT`, `LOCAL_TESTING_ON_PUSH` | `true` runs the tests from the git hooks |
 | `AUTO_SIGNOFF` | `true` adds the DCO sign-off to your commits from a git hook |
+| `SHADOW_CHECKS` | `true` runs script checks beside the LLM checks and saves both |
+| `VERITY_CAPTURE` | `true` saves each prompt and reply in `state/capture/` |
 | `SIGNOFF_NAME`, `SIGNOFF_EMAIL` | Who the auto sign-off names. Blank uses your git settings |
 
 ## Safety limits
@@ -148,9 +150,27 @@ The Laravel and Nova plugins do not use the size and count limits.
 
 ## Logs
 
-Everything Verity prints is also written, with timestamps, to
-`logs/YYYY-MM-DD.log`. Background runs also write to `logs/background.log`.
-Logs can name your project, so read one before sharing it.
+Everything Verity prints is also written, with timestamps, to the log of its
+session: `logs/YYYYMMDD-HHMMSS-<kind>-<pid>/session.log`. A session is one
+pipeline run, or one git hook with every command it runs. Sessions never share a
+file, and a background run writes into its own session. Logs can name your
+project, so read one before sharing it.
+
+Each pipeline session also writes `run-summary.json` in its folder, once, at the
+end. It counts what the run did: calls, tokens and time by step, files read and
+left out, findings kept and dropped, and fix rounds. It holds counts and names
+only, with no project code, prompts or replies. If a run is killed, its log has a
+start line and no summary. To compare two runs:
+
+    node tools/compare-runs.mjs logs/<session> logs/<other-session>
+
+Two settings add detail, and both are off by default:
+
+- `SHADOW_CHECKS=true` runs the script integrity check beside the LLM check and
+  saves both results in `state/shadow/`. The LLM check still decides, and the
+  extra call is the cost.
+- `VERITY_CAPTURE=true` saves every prompt and reply in `state/capture/`. They
+  hold your project's text, so keep that folder private.
 
 ## Development
 

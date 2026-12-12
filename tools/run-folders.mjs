@@ -93,3 +93,13 @@ export function assertWriteAllowed(root, relPath, phase, { slug, id }) {
   }
   return target;
 }
+
+// Notes this session in the run's run.json, and returns the session that came
+// before it, or null for the first. A resumed run is a new session.
+export function recordSession(root, slug, id, session) {
+  const file = path.join(root, 'state', 'output', slug, id, 'run.json');
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  const sessions = record.sessions ?? [];
+  writeFileSync(file, `${JSON.stringify({ ...record, sessions: [...sessions, session] }, null, 2)}\n`);
+  return sessions.at(-1) ?? null;
+}

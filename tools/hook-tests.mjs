@@ -25,7 +25,9 @@ if (!name) {
   const files = readdirSync(path.join(ROOT, 'test'))
     .filter((f) => f.endsWith('.test.mjs'))
     .map((f) => path.join('test', f));
-  const run = spawnSync(process.execPath, ['--test', ...files], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  // The tests start sessions of their own, so they must not join this one.
+  const { VERITY_SESSION: _session, ...env } = process.env;
+  const run = spawnSync(process.execPath, ['--test', ...files], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env });
   // Captured, then printed, so the test results reach the log too.
   if (run.stdout) console.log(run.stdout.trimEnd());
   if (run.stderr) console.error(run.stderr.trimEnd());

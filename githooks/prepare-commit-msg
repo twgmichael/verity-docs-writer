@@ -1,3 +1,4 @@
 #!/bin/sh
+# verity-docs-writer hook
 set -e
 node tools/add-signoff.mjs "$1" "$2"

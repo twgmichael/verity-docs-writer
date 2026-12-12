@@ -32,7 +32,7 @@ folder; add `-2` if needed.
 | Scan results | `state/output/<run>/` |
 | Pages | `drafts/<run>/` |
 | Test reports | `state/doc-tests/<run>/` |
-| Your log | `logs/<run>.log` |
+| Your log | `logs/<session>/session.log`, one folder for each session |
 
 In the log, add a line as each step starts and ends: what you read, what you
 wrote, counts, and anything you skipped or were unsure about. Never log file

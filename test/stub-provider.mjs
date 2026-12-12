@@ -12,10 +12,16 @@ const PAGE = '# Stub page\n';
 const target = (first) => /OUTPUT_PATH=(\S+)/.exec(JSON.stringify(first).replaceAll('\\n', '\n').replaceAll('"', ' '))?.[1];
 
 // STUB_REVIEW=withdrawn makes the accuracy review report an error it takes back;
-// STUB_REVIEW=real makes it report one whose two values differ.
+// STUB_REVIEW=real makes it report one whose two values differ, every time;
+// STUB_REVIEW=once reports it on the first review only, so one fix round clears it.
+let reviewed = false;
 function review(system) {
   if (!process.env.STUB_REVIEW || !String(system).includes('# Accuracy Reviewer')) return null;
-  const finding = process.env.STUB_REVIEW === 'real'
+  if (process.env.STUB_REVIEW === 'once') {
+    if (reviewed) return null;
+    reviewed = true;
+  }
+  const finding = process.env.STUB_REVIEW !== 'withdrawn'
     ? { severity: 'ERROR', page: 'Components.md', what_doc_says: '5 components', what_manifest_says: '4 components' }
     : { severity: 'ERROR', page: 'Components.md', what_doc_says: '5 components', what_manifest_says: '5 components. This finding is withdrawn.' };
   return { errors: 1, warnings: 0, findings: [finding] };

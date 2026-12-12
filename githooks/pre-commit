@@ -1,4 +1,6 @@
 #!/bin/sh
+# verity-docs-writer hook
 set -e
+eval "$(node tools/session.mjs pre-commit)"
 node tools/sweep.mjs --gate SWEEP_ON_COMMIT --staged
 node tools/hook-tests.mjs LOCAL_TESTING_ON_COMMIT

@@ -3,7 +3,7 @@ import { findReadme } from './tools/about.mjs';
 import { reviewReport } from './tools/findings.mjs';
 import { addSkipped, worthListing } from './tools/skipped.mjs';
 import { createInterface } from 'node:readline/promises';
-import { createWriteStream, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { execFile, spawn } from 'node:child_process';
@@ -11,11 +11,16 @@ import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { configureProviders, createLlm } from './tools/llm.mjs';
-import { LOG_DIR, startLog } from './tools/log.mjs';
+import { redact, startLog } from './tools/log.mjs';
+import { checkIntegrity, compareFindings } from './tools/check-integrity.mjs';
+import { createSummary } from './tools/summary.mjs';
+import { DEFAULT_LIMITS, limitSettings } from './tools/limits.mjs';
 import { discover, loadPlugins } from './tools/discover.mjs';
-import { assertWriteAllowed, openRun, parseRunArgs } from './tools/run-folders.mjs';
+import { assertWriteAllowed, openRun, parseRunArgs, recordSession } from './tools/run-folders.mjs';
 
-startLog('verity');
+// One pipeline launch is one session. A background child joins its parent's.
+const SESSION = startLog('verity', { kind: 'pipeline', inherit: false, session: process.env.VERITY_BACKGROUND_SESSION });
+const SUMMARY = createSummary({ session: SESSION.id, command: 'pipeline', dir: SESSION.dir });
 
 // Load .env from the Verity root if present (no external dependency needed)
 {
@@ -40,7 +45,6 @@ const execFileAsync = promisify(execFile);
 
 const VERITY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const VERITY_SELF = fileURLToPath(import.meta.url);
-const LOG_PATH = path.join(LOG_DIR, 'background.log');
 const PID_PATH = path.join(VERITY_ROOT, 'verity.pid');
 
 // Repo-slug namespacing (Gap A): every project gets its own checkpoint/output/drafts/
@@ -86,26 +90,23 @@ function wikiDraftPath(...segments) {
 }
 
 // Background mode: node run-verity.mjs --background (or -b)
-// Spawns a detached child, writes output to logs/background.log, exits immediately.
+// Spawns a detached child and exits immediately. The child writes to this session's
+// log, so one run has one session.
 {
   const args = process.argv.slice(2);
   const bgIdx = args.findIndex(a => a === '--background' || a === '-b');
   if (bgIdx !== -1) {
     const childArgs = args.filter((_, i) => i !== bgIdx);
-    mkdirSync(LOG_DIR, { recursive: true });
-    const logStream = createWriteStream(LOG_PATH, { flags: 'a' });
-    await new Promise(resolve => logStream.once('open', resolve));
     const child = spawn(process.execPath, [VERITY_SELF, ...childArgs], {
       detached: true,
-      stdio: ['ignore', logStream, logStream],
-      env: process.env,
+      stdio: 'ignore',
+      env: { ...process.env, VERITY_BACKGROUND_SESSION: SESSION.id },
     });
     child.unref();
-    logStream.end();
     await fs.writeFile(PID_PATH, String(child.pid), 'utf8');
     console.log('Verity running in background.');
     console.log(`  PID : ${child.pid}`);
-    console.log(`  Log : tail -f ${path.relative(process.cwd(), LOG_PATH)}`);
+    console.log(`  Log : tail -f ${path.relative(process.cwd(), SESSION.file)}`);
     console.log(`  Stop: kill ${child.pid}`);
     process.exit(0);
   }
@@ -1023,7 +1024,32 @@ async function save(name, data) {
   await fs.writeFile(outputPath(name), JSON.stringify(data, null, 2), 'utf8');
 }
 
+const CAPTURE = String(process.env.VERITY_CAPTURE || '').toLowerCase() === 'true';
+const SHADOW = String(process.env.SHADOW_CHECKS || '').toLowerCase() === 'true';
+let captured = 0;
+
+// With VERITY_CAPTURE=true, saves each prompt and reply under state/capture/. They
+// hold project text, so they stay in state/ and never reach the log or summary.
+function capture(e) {
+  if (!CAPTURE || e.type !== 'call' || !RUN_ID) return;
+  const dir = path.join(VERITY_ROOT, 'state', 'capture', RUN_ID, SESSION.id);
+  mkdirSync(dir, { recursive: true });
+  const step = SUMMARY.stepKey(e.label);
+  const { system, messages, tools, maxTokens } = e.request;
+  const record = {
+    step, provider: e.provider, model: e.model, usage: e.usage ?? null, ms: e.ms,
+    request: { system, messages, tools: (tools ?? []).map((t) => t.name), max_tokens: maxTokens },
+    response: { stop_reason: e.response.stop_reason, content: e.response.content },
+  };
+  captured += 1;
+  writeFileSync(path.join(dir, `${String(captured).padStart(3, '0')}-${step.replace(/[^A-Za-z0-9._-]+/g, '_')}.json`), redact(JSON.stringify(record, null, 2)));
+}
+
 async function main() {
+  // The summary is written once, however the run ends.
+  process.on('exit', (code) => SUMMARY.finish(code));
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(signal, () => process.exit(code));
+
   await lintPromptToolsDeclarations();
 
   let providers;
@@ -1037,8 +1063,16 @@ async function main() {
   await fs.writeFile(PID_PATH, String(process.pid), 'utf8');
   process.on('exit', () => { try { unlinkSync(PID_PATH); } catch {} });
 
-  const llm = createLlm(providers);
+  const llm = createLlm(providers, {
+    onEvent: (e) => {
+      SUMMARY.event(e);
+      try { capture(e); } catch (err) { console.warn(`  ↳ capture failed: ${String(err.message).slice(0, 100)}`); }
+    },
+  });
+  SUMMARY.setProviders({ primary: llm.names[0], fallback: llm.names[1] ?? null });
   console.log(`Providers: ${llm.names.join(', then ')}`);
+  if (CAPTURE) console.log(`Capture is on: each prompt and reply is saved in state/capture/. They hold project text.`);
+  if (SHADOW) console.log('Shadow checks are on: script checks run beside the LLM checks, and the LLM checks decide.');
   console.warn('WARNING: your source code is sent to the provider. Common secret files are skipped where '
     + 'possible, but you must remove secrets yourself. Verity accepts no responsibility for leaked credentials. '
     + 'We advise using a scrubbed copy of your project, not your development or working folder.');
@@ -1093,6 +1127,8 @@ async function main() {
     RUN_ID = run.id;
     console.log(`Run folder: drafts/${RUN_ID}/ (${run.resumed ? 'resumed' : 'new'})`);
     console.log(`If this run stops, continue it with: --resume ${RUN_ID}`);
+    SUMMARY.setRun({ run: RUN_ID, slug: REPO_SLUG, resumed_from: recordSession(VERITY_ROOT, REPO_SLUG, RUN_ID, SESSION.id) });
+    SUMMARY.setOutputs({ drafts: `drafts/${RUN_ID}`, state: `state/output/${REPO_SLUG}/${RUN_ID}` });
   } catch (err) {
     console.error(`ERROR: ${err.message}`);
     process.exit(1);
@@ -1118,6 +1154,7 @@ async function main() {
   for (const m of stack.matched) console.log(`- matched ${m.id}: ${m.evidence}`);
   const plugins = stack.plugins.map((s) => installed.find((p) => p.id === s.id));
   console.log(`Plugins: ${stack.plugins.map((s) => s.id).join(', ')}`);
+  SUMMARY.setRun({ plugins: stack.plugins.map((s) => s.id) });
   if (plugins.some((p) => p.manifest.detection.strategy === 'fallback')) {
     console.log('No dedicated plugin can run this project, so general detection is used. Results are less detailed.');
   }
@@ -1186,6 +1223,7 @@ async function main() {
     }),
   });
 
+  SUMMARY.enter('scan');
   for (const plugin of plugins) await plugin.code.scan(contextFor(plugin));
   for (const plugin of plugins) await plugin.code.finish?.(contextFor(plugin));
 
@@ -1194,6 +1232,7 @@ async function main() {
   )).join('\n\n');
 
   // What the project is for, from its README. Home.md opens with it.
+  SUMMARY.enter('about');
   if (readme && !readme.held) {
     await step('about.json', async () => ({
       ...await runScannerCall({
@@ -1250,6 +1289,7 @@ async function main() {
       ].join('\n\n');
 
       console.log(`- Writing ${page}`);
+      SUMMARY.enter('write', { page });
       await runAgentSelfHealing({
         llm,
         agentFile: 'prompts/doc-writer.md',
@@ -1271,21 +1311,27 @@ async function main() {
   // Build the wiki + manifest input bundles once; reused across test runs and fix loop.
   async function buildTestInputs() {
     const wikiParts = [];
+    const pageMap = {};
     for (const page of pages) {
       const absPath = wikiDraftPath(page);
       let content;
       try { content = await fs.readFile(absPath, 'utf8'); } catch { content = '(not found)'; }
       wikiParts.push(`--- ${page} ---\n${content}`);
+      pageMap[page] = content;
     }
     const wikiSection = wikiParts.join('\n\n');
 
     const manifestsSection = await manifestText(manifests);
 
-    return { wikiSection, manifestsSection };
+    return { wikiSection, manifestsSection, pageMap };
   }
 
-  async function runTests({ wikiSection, manifestsSection }) {
+  const shadowRounds = [];
+
+  async function runTests({ wikiSection, manifestsSection, pageMap }, round) {
     console.log('Phase 4 — Test');
+    SUMMARY.enter('test', { round });
+    const checks = {};
     const tests = [
       { prompt: 'prompts/accuracy-reviewer.md', out: 'accuracy-report.json' },
       { prompt: 'prompts/completeness-checker.md', out: 'completeness-report.json' },
@@ -1298,6 +1344,14 @@ async function main() {
       const userMessage = `WIKI_PAGES:\n${wikiSection}\n\nMANIFESTS:\n${manifestsSection}\n\nPLUGIN_CHECKS:\n${await readGuidance(plugins, 'checks.md')}`;
       const { report, dropped } = reviewReport(await runScannerCall({ llm, agentFile: t.prompt, userMessage }));
       if (dropped.length) console.log(`  ↳ dropped ${dropped.length} finding(s) that take themselves back or give no difference`);
+      const reasons = {};
+      for (const d of dropped) reasons[d.dropped_because] = (reasons[d.dropped_because] ?? 0) + 1;
+      checks[t.out.replace(/-report\.json$/, '')] = {
+        errors: report.errors ?? 0, warnings: report.warnings ?? 0,
+        errors_before_filter: (report.errors ?? 0) + dropped.length,
+        dropped: dropped.length, dropped_reasons: reasons,
+      };
+      if (SHADOW && t.out === 'integrity-report.json') await shadowIntegrity(pageMap, report, round);
       await ensureDir(path.dirname(outAbs));
       await fs.writeFile(outAbs, JSON.stringify(report, null, 2), 'utf8');
       console.log(`  ↳ wrote ${path.relative(VERITY_ROOT, outAbs)}`);
@@ -1309,13 +1363,68 @@ async function main() {
 
     const errors = (acc.errors || 0) + (comp.errors || 0) + (integ.errors || 0);
     const warnings = (acc.warnings || 0) + (comp.warnings || 0) + (integ.warnings || 0);
+    SUMMARY.addTestRound(round, checks);
+    SUMMARY.setUnresolved(errors);
 
     return { errors, warnings };
   }
 
+  // Shadow mode: the script check runs on the same pages as the LLM check, both
+  // results are saved, and only the LLM result is used.
+  async function shadowIntegrity(pageMap, llmReport, round) {
+    const script = checkIntegrity(pageMap);
+    const diff = compareFindings(script, llmReport);
+    SUMMARY.addShadow('integrity', round, { script: diff.script, llm: diff.llm, both: diff.both.length, only_script: diff.only_script.length, only_llm: diff.only_llm.length });
+    shadowRounds.push({ round, ...diff });
+    const dir = path.join(VERITY_ROOT, 'state', 'shadow', RUN_ID, SESSION.id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'integrity.json'), `${JSON.stringify({ check: 'integrity', session: SESSION.id, rounds: shadowRounds }, null, 2)}\n`);
+    console.log(`  ↳ shadow integrity: script ${diff.script}, LLM ${diff.llm}, both ${diff.both.length}, only script ${diff.only_script.length}, only LLM ${diff.only_llm.length}`);
+  }
+
+  // What the summary says about files and pages, from what the scans saved.
+  async function recordFiles() {
+    let read = 0;
+    let overCount = 0;
+    let tooLarge = 0;
+    let usesLimits = false;
+    const skipped = new Map();
+    for (const name of manifests) {
+      const result = await load(name);
+      if (typeof result?.files_read === 'number') { usesLimits = true; read += result.files_read; }
+      for (const e of result?.files_skipped ?? []) skipped.set(e.path, e);
+    }
+    for (const e of skipped.values()) {
+      if (/KB file limit/.test(e.reason)) tooLarge += 1;
+      else if (/file limit/.test(e.reason)) overCount += 1;
+    }
+    const usedReadme = (await load('about.json'))?.file;
+    const unread = [...skipped.values()].filter((e) => e.path !== usedReadme);
+    SUMMARY.setFiles({ read, not_read: worthListing(unread).length, held_back: cautious.length, over_count: overCount, too_large: tooLarge, skipped_total: skipped.size });
+    if (usesLimits) {
+      const set = limitSettings(process.env);
+      const shown = (v) => (v === Infinity ? 'all' : v);
+      SUMMARY.setLimits({ files: shown({ ...DEFAULT_LIMITS, ...set }.files), file_kb: shown({ ...DEFAULT_LIMITS, ...set }.fileKb), set_in_settings: Object.keys(set) });
+    }
+  }
+
+  async function recordPages() {
+    const list = [];
+    for (const page of pages) {
+      let bytes = null;
+      try { bytes = (await fs.stat(wikiDraftPath(page))).size; } catch { /* not written */ }
+      const calls = SUMMARY.data.calls.by_step[`write:${page}`]?.calls ?? 0;
+      list.push({ name: page, bytes, calls, status: calls ? 'written' : 'resumed' });
+    }
+    SUMMARY.setPages(list);
+  }
+
+  await recordFiles();
+  await recordPages();
+
   let testInputs = await buildTestInputs();
   let iteration = 0;
-  let testResult = await runTests(testInputs);
+  let testResult = await runTests(testInputs, 1);
 
   const MANIFEST_PATHS = Object.fromEntries(manifests.map((name) => [name, outputPath(name)]));
 
@@ -1353,6 +1462,7 @@ async function main() {
   while (testResult.errors > 0 && iteration < 3) {
     iteration += 1;
     console.log(`Phase 4b — Fix Loop (iteration ${iteration})`);
+    SUMMARY.enter('fix', { round: iteration });
 
     // Parse error findings from all three reports
     let errorFindings = [];
@@ -1464,6 +1574,8 @@ async function main() {
       }))));
     }
 
+    SUMMARY.addFixRound(fixChanges);
+
     // Write fix summary
     const fixSummaryOut = docTestsPath('fix-summary.json');
     await ensureDir(path.dirname(fixSummaryOut));
@@ -1472,7 +1584,7 @@ async function main() {
 
     // Rebuild wiki section from updated files before re-testing
     testInputs = await buildTestInputs();
-    testResult = await runTests(testInputs);
+    testResult = await runTests(testInputs, iteration + 1);
   }
 
   // Added after the tests, so the model cannot drop or reword the list.
@@ -1485,11 +1597,15 @@ async function main() {
   const homePath = wikiDraftPath('Home.md');
   if (await fileNonEmpty(homePath)) await fs.writeFile(homePath, addSkipped(await fs.readFile(homePath, 'utf8'), notRead), 'utf8');
 
+  await recordFiles();
+  await recordPages();
+
   if (testResult.errors > 0) {
     console.log('VERITY STOP: unresolved errors remain after fix loop.');
     process.exit(2);
   }
 
+  SUMMARY.complete();
   console.log('====================================================');
   console.log('VERITY COMPLETE');
   console.log('====================================================');

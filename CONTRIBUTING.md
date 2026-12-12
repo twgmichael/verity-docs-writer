@@ -69,6 +69,9 @@ your `.env`:
     LOCAL_TESTING_ON_PUSH=true
     AUTO_SIGNOFF=true
 
+If you installed the hooks before, run the installer again. It updates a hook that
+is already Verity's own, and leaves any other hook alone.
+
 The tests run against your working files, including changes you have not staged.
 CI always runs the tests, the scan and the sign-off check.
 
@@ -79,8 +82,11 @@ the repository secret, so that check currently fails for them.
 
 ## Tests and logs
 
-Add a test with every change. Each command also appends what it prints to
-`logs/YYYY-MM-DD.log`. Git ignores that folder. A log can name the project
+Add a test with every change. Each command also writes what it prints to its
+session log, `logs/<session>/session.log`. A pipeline run is one session. A git
+hook is one session, started by `eval "$(node tools/session.mjs <hook>)"`, so the
+commands it runs share one log. Sessions never share a file. Git ignores that
+folder. A log can name the project
 you scanned, so read it before attaching it to an issue.
 
 ## Keep project material out
