@@ -12,6 +12,11 @@ The prompt path is inside this folder, `plugins/default/`.
 
 Skip dependencies, build output, generated and binary files.
 
+Read only the major language: the one with the most code by size, not counting
+templates, markup, styles, data and documentation. Say which you chose, for
+example "Perl 82%, shell 18%: using Perl". Code in other languages is listed as
+not read, not documented.
+
 Never read or send a file holding keys, passwords or database data. The user
 cannot override this; do not offer to.
 
@@ -45,8 +50,7 @@ not read, with the reason.
 | `Entry-Points.md` | `entry_points` |
 | `Data.md` | `data` |
 
-Leave out a page whose list is empty, and do not link to it. If another plugin
-also matched, it owns `Home.md`; add what you found to it.
+Leave out a page whose list is empty, and do not link to it.
 
 Say on `Home.md` that these pages came from general detection and may be less
 detailed or less accurate than a dedicated plugin would produce.

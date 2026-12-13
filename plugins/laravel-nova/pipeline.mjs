@@ -6,11 +6,26 @@ import { holdSecrets } from '../../tools/safety.mjs';
 import { multiContext, withSplit } from '../laravel/pipeline.mjs';
 
 
-export async function scan({ root, step, ask, load, batchSize }) {
+// Nova resources come after routes and models, and before migrations, when a limit cuts.
+export const usesLimits = true;
+
+export async function candidates(root) {
+  const found = await collectFiles(path.join(root, 'app/Nova'), { ext: '.php' });
+  return [{
+    group: 'nova', priority: 3,
+    files: found.map((f) => ({ relPath: path.relative(root, f.absPath).replace(/\\/g, '/'), bytes: Buffer.byteLength(f.content) })),
+  }];
+}
+
+export async function scan({ root, step, ask, load, batchSize, allowed = null, cut = [] }) {
   await step('nova-resources.json', async () => {
     const held = [];
+    const sentPaths = [];
     const php = async (dir, excludeDirs) => {
-      const found = holdSecrets(await collectFiles(dir, { ext: '.php', excludeDirs }));
+      const collected = (await collectFiles(dir, { ext: '.php', excludeDirs }))
+        .filter((f) => !allowed || allowed.has(path.relative(root, f.absPath).replace(/\\/g, '/')));
+      const found = holdSecrets(collected);
+      sentPaths.push(...found.safe.map((f) => path.relative(root, f.absPath).replace(/\\/g, '/')));
       for (const f of found.held) {
         const file = path.relative(root, path.join(dir, f.path)).replace(/\\/g, '/');
         held.push({ path: file, reason: f.reason });
@@ -40,7 +55,8 @@ export async function scan({ root, step, ask, load, batchSize }) {
       tenant_resource_count: resources.filter((r) => r.context === 'tenant').length,
       resources,
       files_read: sent,
-      files_skipped: held,
+      read_paths: sentPaths,
+      files_skipped: [...held, ...cut.filter((c) => c.group === 'nova').map(({ path: p, reason }) => ({ path: p, reason }))],
     };
   });
 }

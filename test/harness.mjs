@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PAGES = ['Database-Schema.md', 'Home.md', 'Models.md', 'Nova-Resources.md', 'Routes.md'];
+// The sample project holds files no plugin reads (composer.json), so the script adds this page.
+export const WRITTEN = ['Files-Not-Read.md', ...PAGES].sort();
 
 export function setupRun(home, repo, providerEnv, ...args) {
   const preload = pathToFileURL(path.join(ROOT, 'test', 'stub-provider.mjs')).href;
@@ -44,7 +46,7 @@ export function setup(t, providerEnv = { ANTHROPIC_API_KEY: 'stub' }) {
 }
 
 export function assertPages(home, folder) {
-  assert.deepEqual(readdirSync(path.join(home, 'drafts', folder)).sort(), PAGES);
+  assert.deepEqual(readdirSync(path.join(home, 'drafts', folder)).sort(), WRITTEN);
   for (const page of PAGES) {
     const text = readFileSync(path.join(home, 'drafts', folder, page), 'utf8');
     // The script adds the counts to the home page; every other page is as written.

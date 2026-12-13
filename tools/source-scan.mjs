@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { bundle, listFiles } from './files.mjs';
 import { DEFAULT_LIMITS, SETTINGS, describeLimits, limitSettings } from './limits.mjs';
+import { languageOf, languageShares, majorLanguage } from './language.mjs';
 import { secretReason } from './safety.mjs';
 
 const SECRET_NAME = /(^|\/)(id_rsa|id_ed25519|credentials|secrets?)(\.|$)|\.(pem|key|p12|pfx|keystore)$/i;
@@ -17,6 +18,13 @@ const TEST_NAME = /([._-](test|spec)\.|(^|\/)test_|[a-z0-9]Tests?\.)[^/]*$/;
 const BATCH_BYTES = 800 * 1024;
 
 const isTest = (rel) => TEST_FOLDER.test(rel) || TEST_NAME.test(rel);
+
+// The project's major language, worked out once for each project folder.
+const majors = new Map();
+const majorFor = (root) => {
+  if (!majors.has(root)) majors.set(root, majorLanguage(languageShares(root)));
+  return majors.get(root);
+};
 
 // A plugin narrows the scan with these. The defaults read any source code.
 const ANY_SOURCE = {
@@ -30,13 +38,19 @@ const ANY_SOURCE = {
 
 // Why a file is never sent, whatever the limits are, or null. "other" marks a
 // file that is simply not this plugin's to read.
-function leftOut(root, rel, { match, otherReason, secret, clean }) {
+function leftOut(root, rel, { match, otherReason, secret, clean, majorOnly }) {
   if (SECRET_NAME.test(rel)) return { reason: 'looks like a key or credential file' };
   if (NOT_SOURCE.test(rel)) return { reason: 'not source code' };
   const content = readFileSync(path.join(root, rel));
   if (content.includes(0)) return { reason: 'binary' };
   const text = content.toString('utf8');
   if (!match(rel, text)) return { reason: otherReason, other: true };
+  // Only the major language is documented. Other code is listed, not read.
+  if (majorOnly) {
+    const major = majorFor(root);
+    const language = languageOf(rel, text.split('\n', 1)[0]);
+    if (language && major && language !== major) return { reason: `${language} code, not ${major}: only ${major} is documented`, other: true };
+  }
   // What would be sent, so a plugin that strips the data from SQL can read it.
   const sent = clean(rel, text);
   if (sent !== text && !sent.trim()) return { reason: 'nothing left to read after data is removed' };
@@ -53,7 +67,7 @@ function pick(root, limits, options) {
   for (const rel of [...all.filter((r) => !isTest(r)), ...all.filter(isTest)]) {
     const out = leftOut(root, rel, options);
     if (out) {
-      picked[out.other ? 'other' : 'skipped'].push({ path: rel, reason: out.reason });
+      picked[out.other ? 'other' : 'skipped'].push(out.other ? { path: rel, reason: out.reason, other: true } : { path: rel, reason: out.reason });
       continue;
     }
     const bytes = statSync(path.join(root, rel)).size;
@@ -82,7 +96,7 @@ function batches(files, size) {
 const kb = (files) => Math.ceil(files.reduce((sum, f) => sum + f.bytes, 0) / 1024);
 
 // Says what the limits are and, with someone there, lets them change them.
-async function chooseLimits(pickFiles, root, { env, saved, prompt }) {
+export async function chooseLimits(pickFiles, root, { env, saved, prompt }) {
   const set = limitSettings(env);
   const limits = { ...DEFAULT_LIMITS, ...saved, ...set };
   const picked = pickFiles(root, limits);
@@ -171,7 +185,7 @@ export function sourceScan(overrides = {}) {
         ...picked.overCount.map((f) => ({ path: f.relPath, reason: `over the ${limits.files} file limit` })),
       ].filter((f) => !done.has(f.path));
       console.log(`  ↳ source files: ${done.size} read, ${notRead.length} not read`);
-      return { ...progress.results, files_read: done.size, files_skipped: notRead };
+      return { ...progress.results, files_read: done.size, read_paths: [...done], files_skipped: notRead };
     });
   }
 

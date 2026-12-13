@@ -24,6 +24,24 @@ Do them in this order.
 
 Prompt paths are inside this folder, `plugins/laravel/`.
 
+## Safety limits
+
+The limits are 200 files and 100 KB per file, counted once for all the scans below
+and for the Laravel Nova scan, not once for each. If the user gives other numbers,
+or says to read everything, use that. Do not open `.env`.
+
+1. Before reading any source, count the files. If the limits would leave nothing
+   out, say so and go ahead. Otherwise tell the user the limits and what they
+   would leave out, and ask whether to keep them, read everything, or stop. If
+   nobody can answer, keep them.
+2. If the limits cut files, read in this order: routes, models, Nova resources,
+   then migrations in filename order.
+3. A migration left out makes the tables and columns wrong, not only fewer. Say
+   so to the user, and in `schema.json` set `migrations_not_read` to how many.
+
+A change the user asks for applies to this run only. List every file you did not
+read, with the reason, as `START.md` says.
+
 ## Check the results
 
 - This folder's `pages.md` and `checks.md` know only `central` and `tenant`. Save any `app` context

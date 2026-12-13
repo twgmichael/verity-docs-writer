@@ -33,7 +33,7 @@ test('reads Perl files and lists the rest', (t) => {
   });
   const picked = pickFiles(root);
   assert.deepEqual(names(picked.files), ['bin/report', 'cgi-bin/list.cgi', 'cpanfile', 'lib/Shop/Item.pm']);
-  assert.deepEqual(picked.other, [{ path: 'deploy.sh', reason: 'not Perl or SQL' }]);
+  assert.deepEqual(picked.other, [{ path: 'deploy.sh', reason: 'not Perl or SQL', other: true }]);
 });
 
 test('reads an SQL dump for its table definitions only', (t) => {

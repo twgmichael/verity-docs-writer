@@ -34,7 +34,7 @@ function perlProject(t) {
 }
 
 test('the README counts as read, once, and is not listed as left out', (t) => {
-  const { run, ok, summaries, scan, drafts, page } = perlProject(t);
+  const { run, ok, summaries, scan, drafts, page, home } = perlProject(t);
   ok(run());
   // main.pl and the README; only the shell script is left out
   const [first] = summaries();
@@ -44,8 +44,12 @@ test('the README counts as read, once, and is not listed as left out', (t) => {
   const manifest = scan();
   assert.equal(manifest.files_read, 2);
   assert.deepEqual(manifest.files_skipped.map((e) => e.path), ['backup.sh']);
-  assert.ok(page('Home.md').includes('- `backup.sh`: not Perl or SQL'));
-  assert.ok(!page('Home.md').includes('README.md'));
+  // Files no plugin covers are counted by folder, and the page lists them in full.
+  assert.ok(page('Home.md').includes('- `(top level)`: 1') && page('Home.md').includes('[[Files-Not-Read]]'));
+  assert.ok(!page('Home.md').includes('backup.sh'));
+  const full = readFileSync(path.join(home, 'drafts', drafts()[0], 'Files-Not-Read.md'), 'utf8');
+  assert.ok(full.includes('| `backup.sh` | not Perl or SQL |'));
+  assert.ok(!full.includes('README.md'));
 
   // A resumed run does not count it again.
   ok(run('--resume', drafts()[0]));
@@ -82,7 +86,7 @@ test('a list of unread files the model wrote, and an empty table, are taken out 
   ok(run('--resume', drafts()[0]));
   const middle = page('Home.md').split('<!-- verity:not-read -->')[0] + page('Home.md').split('<!-- /verity:not-read -->').slice(1).join('');
   assert.ok(!middle.includes('Skipped file'), middle);
-  assert.ok(page('Home.md').includes('- `backup.sh`: not Perl or SQL'), 'the script list is there');
+  assert.ok(page('Home.md').includes('[[Files-Not-Read]]'), 'the script list is there');
   assert.ok(!page('Components.md').includes('No fields listed'));
   const sent = requests().slice(before).map((r) => JSON.stringify(r)).join('\n');
   assert.ok(!sent.includes('Skipped file'), 'the testers never saw the list the model wrote');

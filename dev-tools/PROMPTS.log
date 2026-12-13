@@ -53,6 +53,55 @@ ENTRIES, NEWEST FIRST
   STATE:  uncommitted
   SURE:   certain
 
+2026-12-13  START.md  (third entry today, T8)
+  CHANGE: "Find the project" now says only the major language or framework is
+          documented, the default plugin runs only when no other plugin matched, and
+          other languages are listed as not read; and that with Node.js installed the
+          assistant runs `node tools/plan.mjs <folder>` before reading any source and
+          follows its plan. Step 2's "Files not read" section now names files held
+          back or cut by a limit, counts other files by top folder with a link to
+          [[Files-Not-Read]], names each third-party folder, and has the assistant write
+          Files-Not-Read.md; the testers do not read either.
+  WHY:    the same project got 4 pages in advanced mode and 7 in easy mode, because
+          the easy assistant also ran the default plugin beside the matched one and
+          listed no other files. The rules were decided on 2026-12-11 and not built.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/default/easy-mode.md
+  CHANGE: added "read only the major language" (most code by size, templates, markup,
+          styles, data and docs not counted, say which was chosen); removed "if another
+          plugin also matched, it owns Home.md".
+  WHY:    the default plugin no longer runs beside another plugin. Advanced mode does
+          the same by script.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/laravel/easy-mode.md
+  CHANGE: added a "Safety limits" section: 200 files and 100 KB per file, counted once for
+          the Laravel and Nova scans; the question to the user; the reading order
+          (routes, models, Nova resources, migrations); and that a migration left out makes
+          the schema wrong, so `migrations_not_read` is set in schema.json.
+  WHY:    Laravel and Nova had no limits at all, unlike the other plugins.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/laravel-nova/easy-mode.md
+  CHANGE: one sentence: the Laravel guide's limits cover these files and count with
+          the Laravel files.
+  WHY:    as above.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/laravel/pages.md
+  CHANGE: Database-Schema.md: if schema.json has `migrations_not_read` above 0, say so in
+          one sentence at the top of the page.
+  WHY:    a limit that cuts migrations makes the tables and columns wrong or incomplete,
+          and the reader should be told. Easy mode sets the field by hand; advanced mode
+          sets it by script.
+  STATE:  uncommitted
+  SURE:   certain
+
 2026-12-13  plugins/laravel/checks.md
   CHANGE: the tenant table count, tenant route count, "multi-tenant architecture
           mentioned" and `tenant_aware` checks now apply only if the project is

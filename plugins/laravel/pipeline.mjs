@@ -11,21 +11,56 @@ import { splitRoutes } from './route-groups.mjs';
 const MODE = 'Multi-context mode.';
 const inContext = (items, context) => items.filter((x) => x.context === context).length;
 
-export async function scan({ root, step, ask, batchSize }) {
+// The groups this plugin reads, and the order a limit cuts them: routes first, migrations
+// last, because leaving a migration out makes the schema wrong, not only shorter.
+const GROUPS = { routes: 1, models: 2, migrations: 4 };
+
+async function sizes(root, dir, ext = '.php') {
+  const found = await collectFiles(path.join(root, dir), { ext });
+  return found.map((f) => ({ relPath: path.relative(root, f.absPath).replace(/\\/g, '/'), bytes: Buffer.byteLength(f.content) }));
+}
+
+// The files the scans would read, grouped, so the run can apply one limit to all plugins.
+export async function candidates(root) {
+  const middleware = [];
+  for (const rel of MIDDLEWARE) {
+    try { middleware.push({ relPath: rel, bytes: (await fs.stat(path.join(root, rel))).size }); } catch { /* not there */ }
+  }
+  return [
+    { group: 'routes', priority: GROUPS.routes, files: [...await sizes(root, 'routes'), ...middleware] },
+    { group: 'models', priority: GROUPS.models, files: await sizes(root, 'app/Models') },
+    {
+      group: 'migrations', priority: GROUPS.migrations, files: await sizes(root, 'database/migrations'),
+      warnIfCut: 'Some migrations would be left out, so the tables and columns would be wrong, not only fewer.',
+    },
+  ];
+}
+
+export const usesLimits = true;
+
+export async function scan({ root, step, ask, batchSize, allowed = null, cut = [] }) {
+  const keep = (rel) => !allowed || allowed.has(rel);
+  const cutFor = (...groups) => cut.filter((c) => groups.includes(c.group)).map(({ path: p, reason }) => ({ path: p, reason }));
   // Files held back for a possible secret, gathered for the step being built.
   let held = [];
+  // The files sent for the step being built, as paths from the project root.
+  let sentPaths = [];
   const hold = (path_, reason) => {
     held.push({ path: path_, reason });
     console.log(`  ↳ not sent, ${reason}: ${path_}`);
   };
   const php = async (dir, excludeDirs) => {
-    const found = holdSecrets(await collectFiles(dir, { ext: '.php', excludeDirs }));
+    const collected = (await collectFiles(dir, { ext: '.php', excludeDirs }))
+      .filter((f) => keep(path.relative(root, f.absPath).replace(/\\/g, '/')));
+    const found = holdSecrets(collected);
+    sentPaths.push(...found.safe.map((f) => path.relative(root, f.absPath).replace(/\\/g, '/')));
     for (const f of found.held) hold(path.relative(root, path.join(dir, f.path)).replace(/\\/g, '/'), f.reason);
     return found.safe;
   };
 
   await step('models.json', async () => {
     held = [];
+    sentPaths = [];
     const base = path.join(root, 'app/Models');
     const groups = [
       ['central', [...await php(path.join(base, 'Central')), ...await php(base, ['Central', 'Tenant'])]],
@@ -45,17 +80,20 @@ export async function scan({ root, step, ask, batchSize }) {
       tenant_model_count: inContext(models, 'tenant'),
       models,
       files_read: sent,
-      files_skipped: held,
+      read_paths: sentPaths,
+      files_skipped: [...held, ...cutFor('models')],
     };
   });
 
   await step('routes.json', async () => {
     held = [];
+    sentPaths = [];
     const { central, tenant } = splitRoutes(await php(path.join(root, 'routes')));
     console.log(`  ↳ route files: ${central.length} central, ${tenant.length} tenant`);
     let middleware = '';
     let sent = central.length + tenant.length;
     for (const candidate of MIDDLEWARE) {
+      if (!keep(candidate)) continue;
       try {
         const text = await fs.readFile(path.join(root, candidate), 'utf8');
         const reason = secretReason(candidate, text);
@@ -63,16 +101,18 @@ export async function scan({ root, step, ask, batchSize }) {
         else {
           middleware = `\n=== MIDDLEWARE CONFIG: ${candidate} ===\n${text}`;
           sent += 1;
+          sentPaths.push(candidate);
           break;
         }
       } catch { /* try the next one */ }
     }
     const found = await ask('route-scanner', 'all', [MODE, '=== CENTRAL ROUTES ===', bundle(central), '', '=== TENANT ROUTES ===', bundle(tenant), middleware]);
-    return { ...found, files_read: sent, files_skipped: held };
+    return { ...found, files_read: sent, read_paths: sentPaths, files_skipped: [...held, ...cutFor('routes')] };
   });
 
   await step('schema.json', async () => {
     held = [];
+    sentPaths = [];
     const base = path.join(root, 'database/migrations');
     const central = await php(base, ['tenant']);
     const tenant = await php(path.join(base, 'tenant'));
@@ -91,7 +131,10 @@ export async function scan({ root, step, ask, batchSize }) {
       central_migration_count: central.length,
       tenant_migration_count: tenant.length,
       files_read: central.length + tenant.length,
-      files_skipped: held,
+      read_paths: sentPaths,
+      files_skipped: [...held, ...cutFor('migrations')],
+      // A migration left out makes the tables and columns wrong, not only fewer.
+      migrations_not_read: cutFor('migrations').length,
       central_tables: await tables(central, 'central', 'central_tables'),
       tenant_tables: await tables(tenant, 'tenant', 'tenant_tables'),
     };

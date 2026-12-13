@@ -2,7 +2,7 @@
 // optional shadow and capture files.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -143,7 +143,7 @@ test('the summary records the instruction files the run used, with no project te
   assert.match(read(logs, sessions()[0], 'session.log'), /Instruction files: \d+, combined hash [0-9a-f]{12}/);
 });
 
-test('a Laravel run counts the files its scans read, and has no limits section yet', (t) => {
+test('a Laravel run counts the files its scans read and records the limits', (t) => {
   const { repo, run, ok, summary } = made(t);
   writeFileSync(path.join(repo, 'app/Models/User.php'), '<?php\nclass User {}\n');
   writeFileSync(path.join(repo, 'app/Models/Post.php'), '<?php\nclass Post {}\n');
@@ -154,7 +154,45 @@ test('a Laravel run counts the files its scans read, and has no limits section y
   // two models, the route file, one migration and one Nova resource
   assert.equal(s.files.read, 5);
   assert.equal(s.files.not_read, 0);
-  assert.equal(s.limits ?? null, null, 'limits for Laravel wait for the shared limits work');
+  assert.deepEqual([s.limits.files, s.limits.file_kb], [200, 100]);
+});
+
+test('a file limit is shared by the Laravel and Nova scans, cuts migrations last, and says so', (t) => {
+  const { repo, run, ok, summary, home } = made(t, { VERITY_MAX_FILES: '4' });
+  writeFileSync(path.join(repo, 'app/Models/User.php'), '<?php\nclass User {}\n');
+  writeFileSync(path.join(repo, 'app/Nova/User.php'), '<?php\nclass User {}\n');
+  for (const n of [1, 2, 3]) writeFileSync(path.join(repo, `database/migrations/2020_01_0${n}_000000_create_t${n}.php`), '<?php\n');
+  // route file, model, Nova resource, then one migration: the limit is 4 for the whole run.
+  ok(run());
+  const s = summary();
+  assert.equal(s.files.read, 4);
+  assert.equal(s.files.over_count, 2);
+  const slug = readdirSync(path.join(home, 'state', 'output'))[0];
+  const runName = readdirSync(path.join(home, 'state', 'output', slug))[0];
+  const schema = JSON.parse(read(home, 'state', 'output', slug, runName, 'schema.json'));
+  assert.equal(schema.migrations_not_read, 2);
+  assert.deepEqual(schema.files_skipped.map((f) => f.reason), ['over the 4 file limit', 'over the 4 file limit']);
+  assert.ok(schema.files_skipped[0].path.includes('create_t2') && schema.files_skipped[1].path.includes('create_t3'));
+});
+
+test('a Laravel run lists the files its plugins do not cover and the folders it never reads', (t) => {
+  const { repo, run, ok, summary, home } = made(t);
+  writeFileSync(path.join(repo, 'app/Models/User.php'), '<?php\nclass User {}\n');
+  mkdirSync(path.join(repo, 'resources/js'), { recursive: true });
+  writeFileSync(path.join(repo, 'resources/js/app.js'), 'let a = 1;\n');
+  mkdirSync(path.join(repo, 'vendor/pkg'), { recursive: true });
+  writeFileSync(path.join(repo, 'vendor/pkg/x.php'), '<?php\n');
+  ok(run());
+  const folder = readdirSync(path.join(home, 'drafts'))[0];
+  const homePage = read(home, 'drafts', folder, 'Home.md');
+  assert.match(homePage, /Not covered by the plugins used \(\d+ files\), by folder:/);
+  assert.match(homePage, /- `resources\/`: 1/);
+  assert.match(homePage, /- `vendor\/`/);
+  const full = read(home, 'drafts', folder, 'Files-Not-Read.md');
+  assert.ok(full.includes('| `resources/js/app.js` | not covered by the plugins used |'));
+  assert.ok(!full.includes('vendor/pkg/x.php'), 'a third-party folder is named, not searched');
+  // The testers never see the list, so it cannot start a fix round.
+  assert.equal(summary().fix.rounds, 0);
 });
 
 test('files and limits are counted from the scans', (t) => {

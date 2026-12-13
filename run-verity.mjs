@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { findReadme } from './tools/about.mjs';
 import { reviewReport } from './tools/findings.mjs';
 import { dropEmptyTables, setCountsTable, stripUnreadList } from './tools/pages.mjs';
-import { addSkipped, withoutSkipped, worthListing } from './tools/skipped.mjs';
+import { addSkipped, notReadPage, withoutSkipped, worthListing } from './tools/skipped.mjs';
 import { createInterface } from 'node:readline/promises';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { configureProviders, createLlm } from './tools/llm.mjs';
 import { hashInstructions } from './tools/instructions.mjs';
+import { leftOutFolders, listFiles } from './tools/files.mjs';
+import { describeShares, languageShares } from './tools/language.mjs';
+import { cutEntries, planLimits } from './tools/limit-plan.mjs';
+import { chooseLimits } from './tools/source-scan.mjs';
 import { redact, startLog } from './tools/log.mjs';
 import { checkIntegrity, compareFindings } from './tools/check-integrity.mjs';
 import { createSummary } from './tools/summary.mjs';
@@ -1156,7 +1160,10 @@ async function main() {
   for (const m of stack.matched) console.log(`- matched ${m.id}: ${m.evidence}`);
   const plugins = stack.plugins.map((s) => installed.find((p) => p.id === s.id));
   console.log(`Plugins: ${stack.plugins.map((s) => s.id).join(', ')}`);
-  SUMMARY.setRun({ plugins: stack.plugins.map((s) => s.id) });
+  // Before any request: what the code is made of, and which plugins will document it.
+  const shares = languageShares(projectRoot);
+  console.log(`Languages by code size: ${describeShares(shares) || 'none found'}. Plugins decide what is documented; code they do not cover is listed as not read.`);
+  SUMMARY.setRun({ plugins: stack.plugins.map((s) => s.id), languages: shares.map(({ language, percent }) => ({ language, percent })) });
   // Which instruction files this run used, so two runs can be told apart.
   const instructions = hashInstructions(VERITY_ROOT, stack.plugins.map((s) => s.id));
   SUMMARY.setInstructions(instructions);
@@ -1213,8 +1220,23 @@ async function main() {
     try { return await terminal.question(question); } finally { terminal.close(); }
   } : null;
 
+  // One limit for the whole run: the plugins that list their files share the file count.
+  let limitPlan = { allowed: null, cut: [] };
+  const listing = plugins.filter((p) => p.code.candidates);
+  if (listing.length) {
+    const groups = [];
+    for (const plugin of listing) groups.push(...await plugin.code.candidates(projectRoot));
+    const choice = await load('limit-choice.json');
+    const saved = choice?.limits && Object.fromEntries(Object.entries(choice.limits).map(([k, v]) => [k, v === 'all' ? Infinity : v]));
+    const { limits, picked } = await chooseLimits((root, l) => planLimits(groups, l), projectRoot, { env: process.env, saved, prompt });
+    await save('limit-choice.json', { limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, v === Infinity ? 'all' : v])) });
+    limitPlan = { allowed: new Set(picked.files.map((f) => f.relPath)), cut: cutEntries(picked, limits) };
+  }
+
   const contextFor = (plugin) => ({
     root: projectRoot,
+    allowed: limitPlan.allowed,
+    cut: limitPlan.cut,
     rescan,
     prompt,
     batchSize,
@@ -1277,6 +1299,17 @@ async function main() {
     const used = (await load('about.json'))?.file;
     const list = used ? entries.filter((e) => e.path !== used) : entries;
     if (readme?.held) list.push({ path: readme.path, reason: readme.held });
+    // Files no scan read or listed are not covered by the plugins used. Only when every
+    // scan says which files it read, so an older saved result does not list everything.
+    const results = [];
+    for (const name of manifests) results.push(await load(name));
+    const counted = results.filter((r) => typeof r?.files_read === 'number');
+    if (counted.length && counted.every((r) => Array.isArray(r.read_paths))) {
+      const known = new Set([...counted.flatMap((r) => r.read_paths), ...list.map((e) => e.path), ...(used ? [used] : [])]);
+      for (const rel of listFiles(projectRoot)) {
+        if (!known.has(rel)) list.push({ path: rel, reason: 'not covered by the plugins used', other: true });
+      }
+    }
     return list;
   }
 
@@ -1677,7 +1710,9 @@ async function main() {
   // Added after the tests, so the model cannot drop or reword the list.
   const notRead = await unreadEntries();
   const homePath = wikiDraftPath('Home.md');
-  if (await fileNonEmpty(homePath)) await fs.writeFile(homePath, addSkipped(await fs.readFile(homePath, 'utf8'), notRead), 'utf8');
+  if (await fileNonEmpty(homePath)) await fs.writeFile(homePath, addSkipped(await fs.readFile(homePath, 'utf8'), notRead, { thirdParty: leftOutFolders(projectRoot) }), 'utf8');
+  const fullList = notReadPage(notRead);
+  if (fullList) await fs.writeFile(wikiDraftPath('Files-Not-Read.md'), fullList, 'utf8');
 
   await recordFiles();
   await recordPages();

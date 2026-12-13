@@ -11,6 +11,17 @@ choose the plugins, and save its result as `stack.json` with the scan results.
 A plugin works in easy mode only if its folder has an `easy-mode.md`. Any code
 without one goes to `plugins/default/`, so every project can be documented.
 
+Only the major language or framework is documented. A matched plugin wins, and
+`plugins/default/` is used only when no other plugin matched, never beside one.
+Without a match, the language with the most code by size is the major one. Code
+in other languages is listed as not read, not documented.
+
+If Node.js is installed, run `node tools/plan.mjs <project folder>` before reading
+any source. It reads file names and sizes only, changes nothing and sends nothing.
+It prints the languages, the plugins, the safety limits and how many files would be
+read and left out. Give the user that plan and follow it. Without Node.js, follow
+the rules written here and in the plugin's `easy-mode.md`, which is less exact.
+
 ## Run
 
 Each matching plugin's `easy-mode.md` says what to scan, which prompts to use and
@@ -72,11 +83,24 @@ you meet one, stop reading it, do not repeat the value, and list the file as not
 read. The user cannot override this.
 
 Before scanning, tell the user which files you will leave out as a precaution.
-Afterwards, list every file you did not read, with the reason, under a
-"Files not read" heading at the top of `Home.md`. The README you read in step 1
-counts as read, so leave it off the list and include it in the count of files read.
-Give the list only there, and counts only everywhere else. Leave out dot files (such as
-`.DS_Store`) and binary files: the heading already says dot files are never read.
+Afterwards, put a "Files not read" heading at the top of `Home.md`, and under it:
+
+- the files you held back as a precaution or left out because of a limit, each
+  named with its reason;
+- the other files the plugins do not cover, counted by their top folder (such as
+  "`resources/`: 12"), with a link `[[Files-Not-Read]]` to the full list;
+- one line for each third-party or generated folder you never read (such as
+  `vendor/`).
+
+Write the full list of the other files to `drafts/<run>/Files-Not-Read.md`, as a
+table of file and reason under a heading for each top folder. Skip that page when
+there are no other files, and do not link to it.
+
+The README you read in step 1 counts as read, so leave it off the list and include
+it in the count of files read. Give the list only there, and counts only everywhere
+else. Leave out dot files (such as `.DS_Store`) and binary files: the heading
+already says they are never read. The testers do not read this list or
+`Files-Not-Read.md`.
 
 Follow each matching plugin's `easy-mode.md`, base plugins first (a manifest's
 `depends_on` names its base). Read every matching file in full. For a large set,

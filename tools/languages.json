@@ -1,0 +1,27 @@
+{
+  "extensions": {
+    "Perl": [".pl", ".pm", ".cgi", ".t"],
+    "PHP": [".php"],
+    "JavaScript": [".js", ".mjs", ".cjs", ".jsx", ".vue"],
+    "TypeScript": [".ts", ".tsx"],
+    "Python": [".py"],
+    "Ruby": [".rb"],
+    "Go": [".go"],
+    "Java": [".java"],
+    "Kotlin": [".kt", ".kts"],
+    "C#": [".cs"],
+    "C": [".c", ".h"],
+    "C++": [".cc", ".cpp", ".cxx", ".hpp"],
+    "Rust": [".rs"],
+    "Swift": [".swift"],
+    "Shell": [".sh", ".bash", ".zsh"]
+  },
+  "interpreters": {
+    "Perl": "\\bperl\\b",
+    "Shell": "\\b(ba|z)?sh\\b",
+    "Python": "\\bpython",
+    "Ruby": "\\bruby\\b",
+    "JavaScript": "\\bnode\\b",
+    "PHP": "\\bphp\\b"
+  }
+}

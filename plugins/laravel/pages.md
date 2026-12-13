@@ -49,6 +49,9 @@ page you are writing.
 - No deep details — Home links out to detail pages
 
 ### Database-Schema.md
+- If `schema.json` has `migrations_not_read` above 0, say so in one sentence at
+  the top of the page: that many migrations were not read, so the tables and
+  columns may be wrong or incomplete.
 - If multi-tenant: open with a callout explaining the two-database
   architecture: the central database is shared across all tenants; each
   tenant has an isolated database with the tenant schema.

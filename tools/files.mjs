@@ -25,6 +25,23 @@ export function listFiles(root) {
   return found.sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
 }
 
+// The third-party and generated folders that listFiles leaves out, as posix paths with a
+// trailing slash. They are named, not searched.
+export function leftOutFolders(root) {
+  const found = [];
+  const walk = (dir, prefix) => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      if (SKIP_DIRS.has(entry.name)) found.push(`${prefix}${entry.name}/`);
+      else walk(path.join(dir, entry.name), `${prefix}${entry.name}/`);
+    }
+  };
+  walk(root, '');
+  return found.sort();
+}
+
 // All files under a folder with one extension, with their contents.
 export async function collectFiles(absDir, { ext, excludeDirs = [] }) {
   const results = [];

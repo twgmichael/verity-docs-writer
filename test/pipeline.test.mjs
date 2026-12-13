@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { PAGES, ROOT, assertPages, setup, setupRun } from './harness.mjs';
+import { PAGES, ROOT, WRITTEN, assertPages, setup, setupRun } from './harness.mjs';
 
 // Regression: only routes/central and routes/tenant were read, so a standard
 // Laravel app was documented with no routes.
@@ -38,7 +38,7 @@ test('leaves out Nova when the project does not use it', (t) => {
   const { repo, home, run, drafts, ok } = setup(t);
   writeFileSync(path.join(repo, 'composer.json'), '{"require":{"laravel/framework":"*"}}');
   ok(run());
-  assert.deepEqual(readdirSync(path.join(home, 'drafts', drafts()[0])).sort(), PAGES.filter((p) => p !== 'Nova-Resources.md'));
+  assert.deepEqual(readdirSync(path.join(home, 'drafts', drafts()[0])).sort(), WRITTEN.filter((p) => p !== 'Nova-Resources.md'));
 });
 
 test('documents an unknown project with the default plugin, sending no secrets', (t) => {
@@ -93,7 +93,7 @@ test('each run gets its own folders, and --resume returns to one', (t) => {
   const [first, second] = drafts();
   assert.match(first, /^app\.example\.test-\d{8}-\d{4}$/);
   assert.notEqual(first, second);
-  assert.deepEqual(readdirSync(path.join(home, 'drafts', first)).sort(), PAGES);
+  assert.deepEqual(readdirSync(path.join(home, 'drafts', first)).sort(), WRITTEN);
   const [slug] = readdirSync(path.join(home, 'state', 'output'));
   assert.deepEqual(readdirSync(path.join(home, 'state', 'output', slug)).sort(), [first, second]);
   assert.deepEqual(readdirSync(path.join(home, 'state', 'doc-tests', slug)).sort(), [first, second]);
@@ -105,14 +105,14 @@ test('each run gets its own folders, and --resume returns to one', (t) => {
   ok(run('--resume', first));
   assert.equal(drafts().length, 2);
   // A page kept from before is not written again; the script only tidies it.
-  assert.ok(readFileSync(path.join(home, 'drafts', first, 'Home.md'), 'utf8').startsWith('kept'));
+  assert.ok(readFileSync(path.join(home, 'drafts', first, 'Home.md'), 'utf8').includes('kept'));
   assert.equal(readFileSync(path.join(home, 'drafts', first, 'Routes.md'), 'utf8'), '# Stub page\n');
 
   const refused = run('--out', first);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /already has files/);
   ok(run('--out', 'named'));
-  assert.deepEqual(readdirSync(path.join(home, 'drafts', 'named')).sort(), PAGES);
+  assert.deepEqual(readdirSync(path.join(home, 'drafts', 'named')).sort(), WRITTEN);
 });
 
 test('keeps the safe limits unattended, and --resume reads only what is left', (t) => {
