@@ -28,6 +28,10 @@ not check it or report anything about it.
 The `evidence` field of a feature in `about.json` names the file that shows the
 feature. It is not page content: never report it as missing.
 
+The `unconfirmed` list in `about.json` holds README claims the scan could not
+confirm. The pages leave them out on purpose, so never report them as missing.
+A count of 0 for a part the project does not have is not page content either.
+
 ## Checks
 
 - Every item in each list appears on the page that covers it

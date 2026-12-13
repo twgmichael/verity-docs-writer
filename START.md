@@ -112,6 +112,10 @@ plugins' `checks.md` as `PLUGIN_CHECKS`. Save each report as JSON:
 In the accuracy review, also check what `Home.md` says the project does against
 `about.json`.
 
+Keep every round. After each test round, also copy the three reports into
+`round-1/`, `round-2/` and so on beside them, and copy the pages as they were
+tested into that folder's `pages/`. The next round overwrites the main files.
+
 A page no plugin lists is not an error when missing, and a link to it is.
 
 Report an ERROR only when the page and the data differ, and give both values.
@@ -119,7 +123,8 @@ Leave out any finding that, once checked, turns out to be fine.
 
 ### 6. Fix
 
-If any report has an ERROR, follow `prompts/doc-fixer.md`, then test again.
+If any report has an ERROR, follow `prompts/doc-fixer.md`, save its summary as
+`fix-summary.json` in that round's folder, then test again.
 Do this at most three times. If errors remain, stop and list them.
 
 ### 7. Report

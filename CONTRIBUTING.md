@@ -109,7 +109,11 @@ Add a test with every change. Each command also writes what it prints to its
 session log, `logs/<session>/session.log`. A pipeline run is one session. A git
 hook is one session, started by `eval "$(node tools/session.mjs <hook>)"`, so the
 commands it runs share one log. Sessions never share a file. Git ignores that
-folder. A log can name the project
+folder.
+Nothing a round writes is overwritten. Under `state/doc-tests/<project>/<run>/`,
+each test round keeps its reports and the pages as the testers saw them in
+`round-N/`, each fix round its summary there too, and `tidied/` holds a page as it
+was before the script changed it. The files beside them are the latest round's. A log can name the project
 you scanned, so read it before attaching it to an issue.
 
 ## Keep project material out

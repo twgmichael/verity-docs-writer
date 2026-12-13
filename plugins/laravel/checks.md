@@ -54,11 +54,13 @@ For every route claim in the wiki, verify against `routes.json`:
 ## Home.md vs manifests (counts only)
 
 - Central table count matches `schema.json` `central_table_count`
-- Tenant table count matches `schema.json` `tenant_table_count`
+- Tenant table count matches `schema.json` `tenant_table_count` (multi-tenant only)
 - Model count matches `models.json` model array length
 - Central route count matches `routes.json` `central_route_count`
-- Tenant route count matches `routes.json` `tenant_route_count`
+- Tenant route count matches `routes.json` `tenant_route_count` (multi-tenant only)
 - Count discrepancies → ERROR
+- In a single-context project the tenant counts are all 0. The pages say nothing about
+  tenants, so never report a tenant count of 0 as missing.
 
 ## Narrative & Architecture Claims (all pages)
 
@@ -102,7 +104,7 @@ For every model in the manifest:
 - [ ] Is every relationship method listed?
 - [ ] Are local scopes listed (if any exist)?
 - [ ] Are notable casts documented (array, json, encrypted types)?
-- [ ] Is `tenant_aware` status documented?
+- [ ] If multi-tenant: is `tenant_aware` status documented?
 
 ### schema.json checks — Central Database
 
@@ -147,9 +149,9 @@ For every route in the manifest:
 ### Home.md checks
 
 - [ ] Is the central table count stated and does it match?
-- [ ] Is the tenant table count stated and does it match?
+- [ ] If multi-tenant: is the tenant table count stated and does it match?
 - [ ] Is the model count stated and does it match?
-- [ ] Is the multi-tenant architecture mentioned?
+- [ ] If multi-tenant: is the multi-tenant architecture mentioned?
 - [ ] Is every other page linked from Home?
 
 # Integrity

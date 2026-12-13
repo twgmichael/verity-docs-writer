@@ -14,9 +14,28 @@ const text = (value) => typeof value === 'string' && value.trim() !== '';
 const isEvidence = (f) => /about\.json/.test(f?.manifest_source ?? f?.manifest_file ?? '')
   && /\.evidence\b/.test(f?.manifest_path ?? '');
 
+const source = (f) => String(f?.manifest_source ?? f?.manifest_file ?? '');
+const everyText = (f) => [f?.missing_item, f?.detail, f?.what_doc_says, f?.what_manifest_says, f?.section].filter(text).join(' ');
+
+// README claims the scan could not confirm, kept in about.json. The writer is told to leave
+// them out of the pages, so a report that they are missing is not a finding.
+const isUnconfirmed = (f) => /about\.json/.test(source(f))
+  && /\bunconfirmed\b/i.test(`${f?.manifest_path ?? ''} ${everyText(f)}`);
+
+// A count of zero for a part the project does not have. Every path named must be a count
+// (a field ending _count), and the finding must say the count is zero.
+const isZeroCount = (f) => {
+  const paths = String(f?.manifest_path ?? '').split(/[;,]/).map((p) => p.trim()).filter(Boolean);
+  return paths.length > 0
+    && paths.every((p) => /^[a-z]+(_[a-z]+)*_count$/.test(p))
+    && /\b(0|zero)\b/i.test(everyText(f));
+};
+
 // { keep: true } or { keep: false, why }.
 export function judge(finding) {
   if (isEvidence(finding)) return { keep: false, why: 'source evidence is not page content' };
+  if (isUnconfirmed(finding)) return { keep: false, why: 'unconfirmed README claims are not page content' };
+  if (isZeroCount(finding)) return { keep: false, why: 'a zero count for a part the project does not have' };
   if (finding?.severity !== 'ERROR') return { keep: true };
   const words = [finding.what_doc_says, finding.what_manifest_says, finding.missing_item, finding.detail, finding.section]
     .filter(text).join(' ');

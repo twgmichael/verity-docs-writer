@@ -1345,7 +1345,9 @@ async function main() {
 
   // What the script settles after the model has written: no list of files the model
   // made up, no empty tables, and counts on the home page taken from the scan results.
+  let tidyRound = 0;
   async function finishPages() {
+    tidyRound += 1;
     const paths = (await unreadEntries()).map((e) => e.path);
     const rows = [];
     for (const plugin of plugins) rows.push(...(await plugin.code.homeCounts?.(load) ?? []));
@@ -1354,12 +1356,24 @@ async function main() {
     for (const page of pages) {
       let text;
       try { text = await fs.readFile(wikiDraftPath(page), 'utf8'); } catch { continue; }
-      let next = dropEmptyTables(stripUnreadList(text, paths).page).page;
+      const stripped = stripUnreadList(text, paths);
+      const emptied = dropEmptyTables(stripped.page);
+      let next = emptied.page;
       // Only when every page has a count, so no link is lost.
-      if (page === 'Home.md' && counts.length === others.length) next = setCountsTable(next, counts);
+      const countsSet = page === 'Home.md' && counts.length === others.length;
+      if (countsSet) next = setCountsTable(next, counts);
       if (next !== text) {
+        // Keep the page as it was before the script changed it, and say what the script did.
+        const keep = docTestsPath('tidied', `${tidyRound}-${page}`);
+        await ensureDir(path.dirname(keep));
+        await fs.writeFile(keep, text, 'utf8');
         await fs.writeFile(wikiDraftPath(page), next, 'utf8');
-        console.log(`  ↳ tidied ${page}`);
+        const did = [
+          stripped.removed ? `removed ${stripped.removed} unread-file line(s)` : '',
+          emptied.removed ? `removed ${emptied.removed} empty table(s)` : '',
+          countsSet ? 'set the counts table' : '',
+        ].filter(Boolean).join(', ');
+        console.log(`  ↳ tidied ${page}${did ? `: ${did}` : ''}; the earlier text is in ${path.relative(VERITY_ROOT, keep)}`);
       }
     }
   }
@@ -1384,6 +1398,14 @@ async function main() {
 
   const shadowRounds = [];
 
+  // Every round's reports, fix summary and the pages as the testers saw them are kept under
+  // round-N/, because the main files are overwritten by the next round.
+  async function keepForRound(round, name, content) {
+    const abs = docTestsPath(`round-${round}`, name);
+    await ensureDir(path.dirname(abs));
+    await fs.writeFile(abs, content, 'utf8');
+  }
+
   async function runTests({ wikiSection, manifestsSection, pageMap }, round) {
     console.log('Phase 4 — Test');
     SUMMARY.enter('test', { round });
@@ -1393,6 +1415,8 @@ async function main() {
       { prompt: 'prompts/completeness-checker.md', out: 'completeness-report.json' },
       { prompt: 'prompts/integrity-checker.md', out: 'integrity-report.json' },
     ];
+
+    for (const [name, content] of Object.entries(pageMap)) await keepForRound(round, path.join('pages', name), content);
 
     for (const t of tests) {
       const outAbs = docTestsPath(t.out);
@@ -1411,6 +1435,8 @@ async function main() {
       await ensureDir(path.dirname(outAbs));
       await fs.writeFile(outAbs, JSON.stringify(report, null, 2), 'utf8');
       console.log(`  ↳ wrote ${path.relative(VERITY_ROOT, outAbs)}`);
+      // The files above are rewritten each round. Keep this round's copy as well.
+      await keepForRound(round, t.out, JSON.stringify(report, null, 2));
     }
 
     const acc = await readJson(docTestsPath('accuracy-report.json'));
@@ -1640,6 +1666,7 @@ async function main() {
     await ensureDir(path.dirname(fixSummaryOut));
     await fs.writeFile(fixSummaryOut, JSON.stringify({ fixed_at: new Date().toISOString(), iteration, changes: fixChanges }, null, 2), 'utf8');
     console.log(`  ↳ wrote ${path.relative(VERITY_ROOT, fixSummaryOut)}`);
+    await keepForRound(iteration, 'fix-summary.json', JSON.stringify({ fixed_at: new Date().toISOString(), iteration, changes: fixChanges }, null, 2));
 
     // Rebuild wiki section from updated files before re-testing
     await finishPages();

@@ -70,6 +70,26 @@ test('a resumed run is a new session that names the first, and run.json lists bo
   assert.deepEqual(record.sessions, [first, second]);
 });
 
+test('every test round keeps its reports and pages, and every fix round its summary', (t) => {
+  const { run, home } = made(t, { STUB_REVIEW: 'real' });
+  assert.equal(run().status, 2);
+  const slug = readdirSync(path.join(home, 'state', 'doc-tests'))[0];
+  const runName = readdirSync(path.join(home, 'state', 'doc-tests', slug))[0];
+  const base = path.join(home, 'state', 'doc-tests', slug, runName);
+  // 4 test rounds and 3 fix rounds: nothing is overwritten.
+  for (const n of [1, 2, 3, 4]) {
+    for (const name of ['accuracy-report.json', 'completeness-report.json', 'integrity-report.json']) {
+      assert.ok(existsSync(path.join(base, `round-${n}`, name)), `round ${n} ${name}`);
+    }
+    assert.ok(readdirSync(path.join(base, `round-${n}`, 'pages')).includes('Home.md'), `round ${n} pages`);
+  }
+  for (const n of [1, 2, 3]) assert.ok(existsSync(path.join(base, `round-${n}`, 'fix-summary.json')), `fix ${n}`);
+  assert.equal(JSON.parse(read(base, 'round-1', 'accuracy-report.json')).errors, 1);
+  // The page as it was before the script added the counts table is kept too.
+  assert.ok(readdirSync(path.join(base, 'tidied')).includes('1-Home.md'));
+  assert.doesNotMatch(read(base, 'tidied', '1-Home.md'), /\| Page \| Count \|/);
+});
+
 test('a run that stops on errors writes a summary saying so', (t) => {
   const { run, sessions, summary } = made(t, { STUB_REVIEW: 'real' });
   assert.equal(run().status, 2);

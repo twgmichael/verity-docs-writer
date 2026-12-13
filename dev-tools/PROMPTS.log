@@ -42,6 +42,41 @@ GIT HISTORY (what git can and cannot tell us)
 ENTRIES, NEWEST FIRST
 ================================================================
 
+2026-12-13  START.md  (second entry today)
+  CHANGE: step 5 now says to keep every round: copy the three reports into
+          round-1/, round-2/ and so on, and the pages as tested into pages/ there;
+          step 6 says to save the fixer's summary as fix-summary.json in that
+          round's folder.
+  WHY:    the main report files were overwritten each round, so the first round's
+          findings, which drove the fix, could not be read afterwards. Advanced mode
+          now does this by script (run-verity.mjs).
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/laravel/checks.md
+  CHANGE: the tenant table count, tenant route count, "multi-tenant architecture
+          mentioned" and `tenant_aware` checks now apply only if the project is
+          multi-tenant; added that a tenant count of 0 in a single-context project is
+          never reported as missing.
+  WHY:    the checks asked for these unconditionally, so on a one-context project the
+          completeness tester reported "tenant count: 0" as missing (2 of the 6 ERRORs
+          in one run, plus warnings) and the fixer added text about tenants. The
+          same file already defines single-context as every tenant_*_count being 0.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  prompts/completeness-checker.md
+  CHANGE: added a paragraph after the `evidence` one: the `unconfirmed` list in
+          about.json holds README claims the scan could not confirm, the pages leave
+          them out on purpose, so never report them as missing; and a count of 0 for a
+          part the project does not have is not page content.
+  WHY:    a run on a one-context project got 6 ERRORs, all asking Home.md for these,
+          and the fixer added the text, against the page writer's instruction to leave
+          the unconfirmed claims out. tools/findings.mjs also drops them by script in
+          advanced mode.
+  STATE:  uncommitted
+  SURE:   certain
+
 2026-12-13  prompts/accuracy-reviewer.md
   CHANGE: added a paragraph telling the reviewer to ignore the list of files not
           read at the top of Home.md (between <!-- verity:not-read --> and
