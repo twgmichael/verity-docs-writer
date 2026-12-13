@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import { findReadme } from './tools/about.mjs';
 import { reviewReport } from './tools/findings.mjs';
-import { addSkipped, worthListing } from './tools/skipped.mjs';
+import { dropEmptyTables, setCountsTable, stripUnreadList } from './tools/pages.mjs';
+import { addSkipped, withoutSkipped, worthListing } from './tools/skipped.mjs';
 import { createInterface } from 'node:readline/promises';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -1250,6 +1251,35 @@ async function main() {
     }));
   }
 
+  // The README was read for the about step, so it counts as read and is not listed as
+  // left out. The scan that listed it takes it off its list and counts it. Which scans
+  // did so is kept, so a resumed run does not count it twice.
+  async function countReadmeAsRead() {
+    const used = (await load('about.json'))?.file;
+    if (!used) return;
+    const counted = (await load('readme-count.json')) ?? { file: used, manifests: [] };
+    for (const name of manifests) {
+      const result = await load(name);
+      const left = (result?.files_skipped ?? []).filter((e) => e.path !== used);
+      if (typeof result?.files_read !== 'number' || left.length === (result.files_skipped ?? []).length) continue;
+      await save(name, { ...result, files_skipped: left, files_read: result.files_read + 1 });
+      if (!counted.manifests.includes(name)) counted.manifests.push(name);
+    }
+    await save('readme-count.json', counted);
+  }
+  await countReadmeAsRead();
+
+  // Files left out, as the scans listed them.
+  async function unreadEntries() {
+    const entries = [];
+    for (const name of manifests) entries.push(...(await load(name))?.files_skipped ?? []);
+    // A README that was used is not "not read"; one held back for a secret is.
+    const used = (await load('about.json'))?.file;
+    const list = used ? entries.filter((e) => e.path !== used) : entries;
+    if (readme?.held) list.push({ path: readme.path, reason: readme.held });
+    return list;
+  }
+
   // Pages and the scan results behind each come from the plugin manifests.
   const sources = new Map();
   for (const plugin of plugins) {
@@ -1313,6 +1343,27 @@ async function main() {
     await markAgentDone(phase2DoneKey);
   }
 
+  // What the script settles after the model has written: no list of files the model
+  // made up, no empty tables, and counts on the home page taken from the scan results.
+  async function finishPages() {
+    const paths = (await unreadEntries()).map((e) => e.path);
+    const rows = [];
+    for (const plugin of plugins) rows.push(...(await plugin.code.homeCounts?.(load) ?? []));
+    const others = pages.filter((p) => p !== 'Home.md').map((p) => p.replace(/\.md$/, ''));
+    const counts = others.map((name) => rows.find(([row]) => row === name)).filter(Boolean);
+    for (const page of pages) {
+      let text;
+      try { text = await fs.readFile(wikiDraftPath(page), 'utf8'); } catch { continue; }
+      let next = dropEmptyTables(stripUnreadList(text, paths).page).page;
+      // Only when every page has a count, so no link is lost.
+      if (page === 'Home.md' && counts.length === others.length) next = setCountsTable(next, counts);
+      if (next !== text) {
+        await fs.writeFile(wikiDraftPath(page), next, 'utf8');
+        console.log(`  ↳ tidied ${page}`);
+      }
+    }
+  }
+
   // Build the wiki + manifest input bundles once; reused across test runs and fix loop.
   async function buildTestInputs() {
     const wikiParts = [];
@@ -1320,7 +1371,7 @@ async function main() {
     for (const page of pages) {
       const absPath = wikiDraftPath(page);
       let content;
-      try { content = await fs.readFile(absPath, 'utf8'); } catch { content = '(not found)'; }
+      try { content = withoutSkipped(await fs.readFile(absPath, 'utf8')); } catch { content = '(not found)'; }
       wikiParts.push(`--- ${page} ---\n${content}`);
       pageMap[page] = content;
     }
@@ -1353,7 +1404,7 @@ async function main() {
       for (const d of dropped) reasons[d.dropped_because] = (reasons[d.dropped_because] ?? 0) + 1;
       checks[t.out.replace(/-report\.json$/, '')] = {
         errors: report.errors ?? 0, warnings: report.warnings ?? 0,
-        errors_before_filter: (report.errors ?? 0) + dropped.length,
+        errors_before_filter: (report.errors ?? 0) + dropped.filter((d) => d.severity === 'ERROR').length,
         dropped: dropped.length, dropped_reasons: reasons,
       };
       if (SHADOW && t.out === 'integrity-report.json') await shadowIntegrity(pageMap, report, round);
@@ -1404,6 +1455,8 @@ async function main() {
       else if (/file limit/.test(e.reason)) overCount += 1;
     }
     const usedReadme = (await load('about.json'))?.file;
+    // A scan that listed the README has counted it already.
+    if (usedReadme && !(await load('readme-count.json'))?.manifests?.length) read += 1;
     const unread = [...skipped.values()].filter((e) => e.path !== usedReadme);
     SUMMARY.setFiles({ read, not_read: worthListing(unread).length, held_back: cautious.length, over_count: overCount, too_large: tooLarge, skipped_total: skipped.size });
     if (usesLimits) {
@@ -1424,6 +1477,7 @@ async function main() {
     SUMMARY.setPages(list);
   }
 
+  await finishPages();
   await recordFiles();
   await recordPages();
 
@@ -1588,17 +1642,13 @@ async function main() {
     console.log(`  ↳ wrote ${path.relative(VERITY_ROOT, fixSummaryOut)}`);
 
     // Rebuild wiki section from updated files before re-testing
+    await finishPages();
     testInputs = await buildTestInputs();
     testResult = await runTests(testInputs, iteration + 1);
   }
 
   // Added after the tests, so the model cannot drop or reword the list.
-  const notRead = [];
-  for (const name of manifests) notRead.push(...(await load(name))?.files_skipped ?? []);
-  // A README that was used is not "not read"; one held back for a secret is.
-  const usedReadme = (await load('about.json'))?.file;
-  if (usedReadme) notRead.splice(0, notRead.length, ...notRead.filter((e) => e.path !== usedReadme));
-  if (readme?.held) notRead.push({ path: readme.path, reason: readme.held });
+  const notRead = await unreadEntries();
   const homePath = wikiDraftPath('Home.md');
   if (await fileNonEmpty(homePath)) await fs.writeFile(homePath, addSkipped(await fs.readFile(homePath, 'utf8'), notRead), 'utf8');
 

@@ -45,5 +45,10 @@ export function setup(t, providerEnv = { ANTHROPIC_API_KEY: 'stub' }) {
 
 export function assertPages(home, folder) {
   assert.deepEqual(readdirSync(path.join(home, 'drafts', folder)).sort(), PAGES);
-  for (const page of PAGES) assert.equal(readFileSync(path.join(home, 'drafts', folder, page), 'utf8'), '# Stub page\n');
+  for (const page of PAGES) {
+    const text = readFileSync(path.join(home, 'drafts', folder, page), 'utf8');
+    // The script adds the counts to the home page; every other page is as written.
+    if (page === 'Home.md') assert.ok(text.startsWith('# Stub page\n') && text.includes('| Page | Count |'), text);
+    else assert.equal(text, '# Stub page\n');
+  }
 }

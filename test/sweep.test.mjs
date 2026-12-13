@@ -51,6 +51,16 @@ test('blocks paths that must not be committed', () => {
   assert.deepEqual(scanFile('.env.example', Buffer.from('KEY=')), []);
 });
 
+test('only the prompt changelog may be a log file, and its contents are still scanned', () => {
+  assert.deepEqual(scanFile('dev-tools/PROMPTS.log', Buffer.from('2026-12-13  prompts/a.md\n')), []);
+  for (const name of ['PROMPTS.log', 'dev-tools/other.log', 'dev-tools/sub/PROMPTS.log', 'logs/PROMPTS.log', 'dev-tools/PROMPTS.log.bak.log']) {
+    assert.ok(labels(scanFile(name, Buffer.from('ok'))).some((l) => l.startsWith('blocked path')), name);
+  }
+  // Private text and credentials in the changelog are still caught.
+  assert.ok(scanFile('dev-tools/PROMPTS.log', Buffer.from('about acme-widgets'), ['acme-widgets']).length > 0);
+  assert.ok(scanFile('dev-tools/PROMPTS.log', Buffer.from('key sk-ant-' + 'a'.repeat(40))).length > 0);
+});
+
 test('flags binary files and private file names', () => {
   assert.ok(labels(scanFile('a.bin', Buffer.from([1, 0, 2]))).includes('binary file, cannot be scanned'));
   assert.ok(labels(scanFile('acme/a.md', Buffer.from('ok'), ['acme'])).includes('private term #1 in file name'));

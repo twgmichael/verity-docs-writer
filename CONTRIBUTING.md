@@ -11,6 +11,7 @@
 | `plugins/` | Stack plugins: detection, scanner prompts, scan code, page and test guidance |
 | `tools/`, `githooks/` | Providers, run folders, logging, scanner and hooks |
 | `test/` | Tests (`node:test`) |
+| `dev-tools/` | For developing Verity: the prompt changelog `PROMPTS.log`, and checks before and after a run |
 | `models.json` | Maps the `fast` and `standard` tiers to each provider's models |
 | `logs/`, `state/`, `drafts/` | Per-run output (git-ignored) |
 
@@ -79,6 +80,28 @@ To also block names that must never appear, list them one per line in
 `.sweep-private`. Git ignores that file. The scanner prints how many terms it
 loaded. In CI it fails if there are none; pull requests from forks cannot read
 the repository secret, so that check currently fails for them.
+
+## Changing prompts
+
+The prompts and the other files that steer the model are instruction files: `prompts/`,
+each plugin's `prompts/`, `pages.md`, `checks.md`, `easy-mode.md` and `manifest.json`,
+plus `models.json`, `START.md`, `AGENTS.md` and `CLAUDE.md`. A small edit can change
+every page, so each change is recorded.
+
+1. **Log it.** Add an entry to `dev-tools/PROMPTS.log` in the same commit as the
+   change, however small: the date, the file, what changed, why, and whether it is
+   committed. The header of the file gives the format. Write the reason in general
+   terms. Never put a project name, run name or anything from a scanned project in it.
+2. **Check before a run.** `node dev-tools/check.mjs` lists instruction files that are
+   not committed, so a run is not made with a prompt that is in no commit.
+3. **Check after a run.** Every advanced run records a hash of the instruction files it
+   used in its `run-summary.json`. `node dev-tools/worse.mjs` compares a run with the
+   latest comparable earlier run that used different files, lists which files differ,
+   and says whether the run got worse. Add your own notes to the `verdict.md` it writes
+   in the session's `logs/` folder.
+
+A verdict of "worse" means look closer, not that the change is wrong: one run varies.
+Details are in `dev-tools/README.md`.
 
 ## Tests and logs
 

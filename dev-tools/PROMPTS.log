@@ -1,0 +1,272 @@
+PROMPTS.log: every change to a prompt or other instruction file
+================================================================
+
+RULE
+  Every change to an instruction file gets an entry here, in the same commit as the
+  change, no matter how small (a word, a comma, a moved line). Newest entries first.
+  A change with no entry is a gap in the record. See CONTRIBUTING.md.
+
+  Entries describe the change and the reason in general terms. Never put a project
+  name, a run name, source code or output from a scanned project in this file.
+
+FILES COVERED
+  prompts/*.md                        shared prompts
+  plugins/*/prompts/*.md              each plugin's scanner prompts
+  plugins/*/pages.md, checks.md, easy-mode.md, manifest.json
+  models.json
+  START.md, AGENTS.md, CLAUDE.md
+
+ENTRY FORMAT
+  DATE  FILE
+    CHANGE: what was added, removed or reworded
+    WHY:    what prompted it (a run, a finding, a decision)
+    STATE:  uncommitted | committed <hash>
+    SURE:   certain (seen in the diff or the files) | best guess (rebuilt from notes)
+
+HOW TO CHECK A CHANGE
+  Before a run, `node dev-tools/check.mjs` lists instruction files that are not
+  committed. After a run, `node dev-tools/worse.mjs` compares it with the latest
+  comparable earlier run that used different instruction files, and lists the
+  files that differ. Note the verdict beside the entry if it matters.
+
+GIT HISTORY (what git can and cannot tell us)
+  996b14c  2026-12-11  Initial commit            (no instruction files)
+  17da18b  2026-12-11  Verity Document Writer Starts Here
+           Every instruction file as it stood on 2026-12-11 in one commit. Git has
+           no earlier version of any of them, so everything before this commit is
+           rebuilt below from notes and marked "best guess" for its date.
+  c83da07  2026-12-12  Add session logs, run summary    (START.md only, one line)
+  315b0c9  2026-12-13  Log prompt hashes, file counts    (no instruction files)
+
+================================================================
+ENTRIES, NEWEST FIRST
+================================================================
+
+2026-12-13  prompts/accuracy-reviewer.md
+  CHANGE: added a paragraph telling the reviewer to ignore the list of files not
+          read at the top of Home.md (between <!-- verity:not-read --> and
+          <!-- /verity:not-read -->), which a script adds, and to report nothing
+          about it. Placed after the "use only what you are given" paragraph.
+  WHY:    in easy mode a tester can compare the script's list with the scan counts
+          and report a mismatch, which starts a fix round to repair text no model
+          wrote.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  prompts/completeness-checker.md
+  CHANGE: added the same files-not-read paragraph, and a second paragraph: the
+          `evidence` field of a feature in about.json names the file that shows the
+          feature; it is not page content, so never report it as missing.
+  WHY:    in a sample run every kept warning was "Source evidence for <feature>:
+          <file>", asking Home.md to show the evidence file. Noise.
+          tools/findings.mjs also drops these by script in advanced mode.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  prompts/integrity-checker.md
+  CHANGE: added the same files-not-read paragraph.
+  WHY:    the script's list holds file names in backticks and a heading, which a
+          checker could read as page references or as a section out of place.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/default/pages.md
+  CHANGE: Data.md line now ends "For an item with no fields to list, leave out the
+          table."
+  WHY:    a sample draft had a table with one row, "No fields listed for the file
+          itself | -". tools/pages.mjs also removes such tables by script.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  plugins/perl/pages.md
+  CHANGE: same one-line addition to the Data.md guidance as in the default plugin.
+  WHY:    as above.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-13  START.md
+  CHANGE: in step 2, after "list every file you did not read ... under a 'Files not
+          read' heading at the top of Home.md", added: the README read in step 1
+          counts as read, so leave it off the list and include it in the count of
+          files read; give the list only there, and counts only elsewhere.
+  WHY:    a sample draft listed the README as not read although the about step had
+          read it, and the model wrote its own list of skipped files in the body
+          of Home.md. Advanced mode does this by script.
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-12  START.md
+  CHANGE: the "Your log" row now points to logs/<session>/session.log, one folder
+          for each session (was logs/<run>.log).
+  WHY:    session folders replaced flat log files.
+  STATE:  committed c83da07
+  SURE:   certain
+
+----------------------------------------------------------------
+BACKFILL: changes made before the first real commit (17da18b, 2026-12-11 18:44)
+Git cannot show these one at a time. Contents are certain where the file still
+shows them; dates and order are best guesses from project notes. The September
+2026 entries come from the earlier prototype and are the vaguest.
+----------------------------------------------------------------
+
+2026-12-11 or 12-12 (best guess)  plugins/perl/prompts/perl-scanner.md
+  CHANGE: entry points: one entry for each exported subroutine of a module;
+          dependencies: core modules are listed too, each with `from`; access
+          values restricted to "sign-in, key, none seen or unknown".
+  WHY:    sample runs (two providers, easy and advanced mode) missed exported
+          subroutines and some dependencies, and wrote access as "open".
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 or 12-12 (best guess)  plugins/default/prompts/source-scanner.md
+  CHANGE: access values restricted to "sign-in, key, none seen or unknown", with
+          the rule never to write "open". Same wording as the Perl scanner.
+  WHY:    "open" claimed a lack of protection the scan could not show.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 or 12-12 (best guess)  plugins/default/pages.md, plugins/perl/pages.md
+  CHANGE: Home.md: give how many files were read and not read as counts only (the
+          list is added separately). Entry-Points.md: show access `none seen` as
+          "none seen in this code", never as "open".
+  WHY:    sample pages listed skipped files in the body, duplicating the script's
+          list, and showed "open" for entry points whose protection was simply not
+          seen.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 or 12-12 (best guess)  prompts/doc-writer.md
+  CHANGE: Source Discipline: added "Never name `about.json` or any other internal
+          file on a page" and "Do not list the files that were not read. A list is
+          added to Home.md separately; give counts only."
+  WHY:    pages in sample runs named about.json and listed skipped files, which the
+          script's own list then repeated.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 (best guess)  prompts/accuracy-reviewer.md
+  CHANGE: added the rule that an ERROR is reported only when the page and the data
+          differ, and "Never report a finding and then withdraw it".
+  WHY:    the first real run stopped on three findings that withdrew themselves in
+          their own text ("this finding is withdrawn", "Correction: no issue
+          here"). tools/findings.mjs now also drops such findings by script.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 (best guess)  prompts/completeness-checker.md
+  CHANGE: added "Report an ERROR only for an item you checked and found missing. If
+          it turns out to be on the page, leave the finding out. Never report a
+          finding and then withdraw it."
+  WHY:    as above.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 (best guess)  prompts/integrity-checker.md
+  CHANGE: added the same rule: leave out a finding that turns out not to be a
+          problem; never report a finding and then withdraw it.
+  WHY:    as above ("Placeholder removed" was reported as an ERROR).
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11 (best guess)  plugins/perl/ (new plugin, simple version)
+  CHANGE: created manifest.json, pages.md, checks.md, easy-mode.md and a single
+          scanner prompt, prompts/perl-scanner.md, replacing an earlier design of
+          four scanner prompts (not committed anywhere).
+  WHY:    a simple first version, using the default plugin's page names
+          (Components, Entry-Points, Data), Perl secret patterns and __DATA__
+          removal.
+  STATE:  committed 17da18b
+  SURE:   existence certain, date best guess
+
+2026-12-11 (best guess)  prompts/about.md
+  CHANGE: created. The advanced-mode "about" step: reads the README as information,
+          confirms each feature in the scan results, and returns purpose,
+          features (with evidence), unconfirmed claims. Uses the fast model.
+  WHY:    advanced mode did not say what the app does; easy mode had already gained
+          the same step on 2026-12-10.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-11  prompts/doc-writer.md  (renamed from wiki-page-writer.md)
+  CHANGE: renamed; the project took the name verity-docs-writer.
+  WHY:    naming.
+  STATE:  committed 17da18b
+  SURE:   certain
+
+2026-12-10  prompts/doc-writer.md  (Home page rules)
+  CHANGE: added the Home page section: if MANIFESTS includes about.json, open with
+          what the project does and who uses it (`purpose`), follow with "What it
+          does" from `features`, name no other feature, leave out `unconfirmed`.
+  WHY:    the first easy mode trial: three of four runs never said what the app
+          does.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-12-10  START.md  (written)
+  CHANGE: easy mode instructions written, including step 1 (read the README and
+          save about.json), the scan, check, write, test and report steps, and the
+          "Files not read" list under a heading at the top of Home.md.
+  WHY:    the assistant follows START.md with no API key.
+  STATE:  committed 17da18b
+  SURE:   existence and date certain; later wording changes best guess
+
+2026-12-10  prompts/ folder (renamed from agents/), doc-fix-agent.md -> doc-fixer.md
+  CHANGE: the agents/ folders (top level and in each plugin) became prompts/; the
+          manifest key `agent` became `prompt`; doc-fix-agent.md became
+          doc-fixer.md.
+  WHY:    the files are instructions for one job each; the scripts decide what runs.
+  STATE:  committed 17da18b
+  SURE:   certain
+
+2026-12-10 (later)  prompts/*.md (shared prompts made generic), plugins/*/pages.md,
+                    plugins/*/checks.md, prompts/discovery.md, plugins/default/
+  CHANGE: stack-specific rules moved out of the shared prompts into each plugin's
+          pages.md and checks.md; prompts/discovery.md and the default plugin
+          created so an unknown project is documented rather than refused.
+  WHY:    to support more than one stack.
+  STATE:  committed 17da18b
+  SURE:   certain
+
+2026-12-10  plugins/laravel/prompts/ and plugins/laravel-nova/prompts/
+  CHANGE: the four framework scanner prompts left the top-level agents/ folder and
+          now live in the plugins (model-scanner, route-scanner, schema-scanner,
+          which was migration-scanner, and nova-resource-scanner). The plugin
+          copies, which support single-context apps, are the ones used.
+  WHY:    scanners belong with their plugin.
+  STATE:  committed 17da18b
+  SURE:   certain
+
+2026-09 to 2026-12 (best guess)  prompts/doc-fixer.md
+  CHANGE: frontmatter model changed from a fixed model name to the tier
+          `standard`; added the paragraph asking the fixer to resolve findings on
+          the same page together and to merge conflicting or overlapping edits
+          into one, because findings are now sent one call per page.
+  WHY:    an early cost check found one fixer call per finding, each resending the
+          whole page (52 calls in one run). The script now groups findings by page.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-09-09 (best guess)  plugins/laravel/pages.md
+  CHANGE: added the "Architecture Detection" section: decide multi-tenant or
+          single-context from the tenant_*_count fields in the manifests, never by
+          assumption, and write no tenancy text for a single-context app.
+  WHY:    a page invented tenancy claims for an app that has none.
+  STATE:  committed 17da18b
+  SURE:   content certain, date best guess
+
+2026-09 (best guess)  prompts/ (the three test prompts)
+  CHANGE: frontmatter `tools:` set so the testers have no tools (fail closed), and
+          the "use only what you are given" wording added.
+  WHY:    the pipeline was hardened so no prompt can crawl the filesystem.
+  STATE:  committed 17da18b
+  SURE:   best guess
+
+----------------------------------------------------------------
+KNOWN GAPS IN THE BACKFILL
+  - Small wording edits made between 2026-12-10 and 2026-12-11 inside the
+    committed prompts are not separable; git holds only the end state.
+  - The prototype prompts that came before this repo (the original page writer,
+    model scanner and the others in the old agents/ folder) changed many times and
+    are not recorded here.
+  - Dates marked "best guess" were reconstructed; they may be a day out.
+----------------------------------------------------------------

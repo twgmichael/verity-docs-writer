@@ -2,6 +2,7 @@
 // to the model provider, so anything that looks like a secret or data is left
 // out. No setting changes that. The size and count limits can be changed.
 
+import { countOf } from './pages.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { bundle, listFiles } from './files.mjs';
@@ -186,5 +187,17 @@ export function sourceScan(overrides = {}) {
   }
 
   // Plugins built on this scan apply the shared file limits; the summary lists them.
-  return { pickFiles, scan, preview, skipPage, usesLimits: true };
+  // The counts shown on the home page, from the scan results.
+  async function homeCounts(load) {
+    const result = await load(output);
+    if (!result) return [];
+    const count = (key) => result[key]?.length ?? 0;
+    return [
+      ['Components', countOf(count('components'), 'component')],
+      ['Entry-Points', countOf(count('entry_points'), 'entry point')],
+      ['Data', countOf(count('data'), 'data item')],
+    ];
+  }
+
+  return { pickFiles, scan, preview, skipPage, homeCounts, usesLimits: true };
 }

@@ -59,7 +59,8 @@ const BLOCKED = [
   { label: 'run state, drafts or logs', re: /^(state|drafts|logs)\// },
   { label: 'private terms file', re: /(^|\/)\.sweep-private$/ },
   { label: 'key or certificate file', re: /\.(pem|key|p12|pfx)$/i },
-  { label: 'log file', re: /\.log$/i },
+  // The prompt changelog is the one log kept in the repo. Its contents are still scanned.
+  { label: 'log file', re: /\.log$/i, except: /^dev-tools\/PROMPTS\.log$/ },
 ];
 
 export function parseTerms(text) {
@@ -119,7 +120,7 @@ export function scanText(name, text, terms = []) {
 
 export function scanFile(name, buffer, terms = []) {
   const posix = name.replace(/\\/g, '/');
-  const findings = BLOCKED.filter((b) => b.re.test(posix))
+  const findings = BLOCKED.filter((b) => b.re.test(posix) && !b.except?.test(posix))
     .map((b) => ({ name: posix, line: 0, label: `blocked path: ${b.label}` }));
   findings.push(...scanText(posix, posix, terms).map((f) => ({ ...f, line: 0, label: `${f.label} in file name` })));
   if (buffer.includes(0)) {

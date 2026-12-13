@@ -23,6 +23,10 @@ You do not fix anything. You report only.
 
 Use only what you are given.
 
+A list of files not read may sit at the top of `Home.md`, between
+`<!-- verity:not-read -->` and `<!-- /verity:not-read -->`. A script adds it. Do
+not check it or report anything about it.
+
 ## Checks to Perform Per Page
 
 ### 1. Internal Links

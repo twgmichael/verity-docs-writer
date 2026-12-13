@@ -73,7 +73,9 @@ read. The user cannot override this.
 
 Before scanning, tell the user which files you will leave out as a precaution.
 Afterwards, list every file you did not read, with the reason, under a
-"Files not read" heading at the top of `Home.md`. Leave out dot files (such as
+"Files not read" heading at the top of `Home.md`. The README you read in step 1
+counts as read, so leave it off the list and include it in the count of files read.
+Give the list only there, and counts only everywhere else. Leave out dot files (such as
 `.DS_Store`) and binary files: the heading already says dot files are never read.
 
 Follow each matching plugin's `easy-mode.md`, base plugins first (a manifest's

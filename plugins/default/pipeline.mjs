@@ -2,4 +2,4 @@
 
 import { sourceScan } from '../../tools/source-scan.mjs';
 
-export const { pickFiles, scan, preview, skipPage, usesLimits } = sourceScan();
+export const { pickFiles, scan, preview, skipPage, homeCounts, usesLimits } = sourceScan();

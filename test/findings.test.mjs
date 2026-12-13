@@ -40,3 +40,18 @@ test('counts the findings that remain, not what the model wrote', () => {
   assert.equal(report.dropped_findings.length, 2);
   assert.equal(reviewReport({ errors: 2 }).report.errors, 2);
 });
+
+test('a report that a feature\'s source evidence is missing is dropped, as a warning or an error', () => {
+  const warning = { severity: 'WARNING', missing_item: 'Source evidence for Tasks: bin/todo', should_appear_in: 'Home.md', manifest_source: 'about.json', manifest_path: 'features[name=Tasks].evidence' };
+  assert.deepEqual(judge(warning), { keep: false, why: 'source evidence is not page content' });
+  assert.equal(judge({ ...warning, severity: 'ERROR' }).keep, false);
+  const { report, dropped } = reviewReport({ errors: 0, warnings: 2, findings: [warning, { severity: 'WARNING', missing_item: 'A real warning', manifest_source: 'perl.json', manifest_path: 'components[0]' }] });
+  assert.equal(report.warnings, 1);
+  assert.equal(dropped.length, 1);
+  assert.equal(report.dropped_findings[0].dropped_because, 'source evidence is not page content');
+});
+
+test('other findings about about.json, and evidence in other manifests, are kept', () => {
+  assert.equal(judge({ severity: 'WARNING', missing_item: 'A feature', manifest_source: 'about.json', manifest_path: 'features[name=Tasks].name' }).keep, true);
+  assert.equal(judge({ severity: 'WARNING', missing_item: 'x', manifest_source: 'perl.json', manifest_path: 'components[0].evidence' }).keep, true);
+});

@@ -21,6 +21,13 @@ nothing.
 Use only what you are given. Flag only items the data actually contains; do not
 derive expected items from indirect references.
 
+A list of files not read may sit at the top of `Home.md`, between
+`<!-- verity:not-read -->` and `<!-- /verity:not-read -->`. A script adds it. Do
+not check it or report anything about it.
+
+The `evidence` field of a feature in `about.json` names the file that shows the
+feature. It is not page content: never report it as missing.
+
 ## Checks
 
 - Every item in each list appears on the page that covers it

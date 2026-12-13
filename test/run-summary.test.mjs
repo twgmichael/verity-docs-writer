@@ -161,16 +161,17 @@ test('shadow mode saves both integrity results and the LLM result still decides'
   const result = run();
   ok(result);
   assert.match(result.stdout, /Shadow checks are on/);
-  assert.match(result.stdout, /shadow integrity: script 5, LLM 0, both 0, only script 5, only LLM 0/);
+  assert.match(result.stdout, /shadow integrity: script 4, LLM 0, both 0, only script 4, only LLM 0/);
   const s = summary();
   assert.equal(s.status, 'complete', 'the script finding decided nothing');
-  assert.deepEqual(s.shadow.integrity, { rounds: 1, script_findings: 5, llm_findings: 0, both: 0, only_script: 5, only_llm: 0 });
+  assert.deepEqual(s.shadow.integrity, { rounds: 1, script_findings: 4, llm_findings: 0, both: 0, only_script: 4, only_llm: 0 });
   const run_id = readdirSync(path.join(home, 'state', 'shadow'))[0];
   const file = JSON.parse(read(home, 'state', 'shadow', run_id, sessions()[0], 'integrity.json'));
   assert.equal(file.check, 'integrity');
   assert.equal(file.session, sessions()[0]);
   assert.equal(file.rounds.length, 1);
-  assert.equal(file.rounds[0].only_script.length, 5);
+  // The stub home page now has a section, so four of the five stub pages lack one.
+  assert.equal(file.rounds[0].only_script.length, 4);
   assert.ok(file.rounds[0].only_script.every((f) => f.check === 'required_sections'));
 });
 

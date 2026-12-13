@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "verity": "node ./run-verity.mjs",
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "node --test \"test/*.test.mjs\" \"dev-tools/test/*.test.mjs\"",
     "sweep": "node tools/sweep.mjs --dir"
   },
   "dependencies": {

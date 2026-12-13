@@ -20,6 +20,10 @@ Verify that each page matches its source data. Report; fix nothing.
 Use only what you are given, and not your knowledge of how such projects usually
 work. `PLUGIN_CHECKS` says which data each page is checked against.
 
+A list of files not read may sit at the top of `Home.md`, between
+`<!-- verity:not-read -->` and `<!-- /verity:not-read -->`. A script adds it. Do
+not check it or report anything about it.
+
 ## Checks
 
 - Names, types, attributes and relationships match the data → ERROR if wrong

@@ -10,4 +10,5 @@
 - `Entry-Points.md`: a table: Kind | Name | File | Access. Add a Switches column
   only if some entry point has `switches`. Show access `none seen` as "none seen
   in this code", and never as "open".
-- `Data.md`: one `###` section per item, with a table of its fields.
+- `Data.md`: one `###` section per item, with a table of its fields. For an item
+  with no fields to list, leave out the table.

@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { bundle, chunk, collectFiles } from '../../tools/files.mjs';
+import { countOf } from '../../tools/pages.mjs';
 import { holdSecrets, secretReason } from '../../tools/safety.mjs';
 import { splitRoutes } from './route-groups.mjs';
 
@@ -98,6 +99,36 @@ export async function scan({ root, step, ask, batchSize }) {
 }
 
 const MIDDLEWARE = ['app/Http/Kernel.php', 'app/Providers/RouteServiceProvider.php', 'bootstrap/app.php'];
+
+// True when any scan found tenant-side items, the same test the page guidance uses.
+export async function multiContext(load) {
+  const tenant = [
+    (await load('models.json'))?.tenant_model_count,
+    (await load('routes.json'))?.tenant_route_count,
+    (await load('schema.json'))?.tenant_table_count,
+    (await load('nova-resources.json'))?.tenant_resource_count,
+  ];
+  return tenant.some((n) => n > 0);
+}
+
+// "12 tables", or "12 tables (5 central, 7 tenant)" for a multi-context app.
+export const withSplit = (multi, total, central, tenant, noun) => (
+  multi ? `${countOf(total, noun)} (${central} central, ${tenant} tenant)` : countOf(total, noun));
+
+// The counts shown on the home page, from the scan results.
+export async function homeCounts(load) {
+  const multi = await multiContext(load);
+  const [models, routes, schema] = [await load('models.json'), await load('routes.json'), await load('schema.json')];
+  const rows = [];
+  if (schema) {
+    const central = schema.central_table_count ?? 0;
+    const tenant = schema.tenant_table_count ?? 0;
+    rows.push(['Database-Schema', withSplit(multi, central + tenant, central, tenant, 'table')]);
+  }
+  if (models) rows.push(['Models', withSplit(multi, models.model_count ?? 0, models.central_model_count ?? 0, models.tenant_model_count ?? 0, 'model')]);
+  if (routes) rows.push(['Routes', withSplit(multi, routes.route_count ?? 0, routes.central_route_count ?? 0, routes.tenant_route_count ?? 0, 'route')]);
+  return rows;
+}
 
 // What will be held back for safety, known before any request.
 export async function preview(root) {

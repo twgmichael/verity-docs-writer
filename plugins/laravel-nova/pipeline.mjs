@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { bundle, chunk, collectFiles } from '../../tools/files.mjs';
 import { holdSecrets } from '../../tools/safety.mjs';
+import { multiContext, withSplit } from '../laravel/pipeline.mjs';
 
 
 export async function scan({ root, step, ask, load, batchSize }) {
@@ -48,4 +49,12 @@ export async function scan({ root, step, ask, load, batchSize }) {
 export async function preview(root) {
   const files = await collectFiles(path.join(root, 'app/Nova'), { ext: '.php' });
   return holdSecrets(files.map((f) => ({ ...f, relPath: `app/Nova/${f.relPath.replace(/\\/g, '/')}` }))).held;
+}
+
+// The count shown on the home page, from the scan results.
+export async function homeCounts(load) {
+  const nova = await load('nova-resources.json');
+  if (!nova) return [];
+  const multi = await multiContext(load);
+  return [['Nova-Resources', withSplit(multi, nova.resource_count ?? 0, nova.central_resource_count ?? 0, nova.tenant_resource_count ?? 0, 'resource')]];
 }

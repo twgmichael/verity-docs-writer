@@ -40,7 +40,7 @@ export function withoutData(rel, text) {
   return [...lines.slice(0, end), ...pod].join('\n');
 }
 
-export const { pickFiles, scan, preview, skipPage, usesLimits } = sourceScan({
+export const { pickFiles, scan, preview, skipPage, homeCounts, usesLimits } = sourceScan({
   output: 'perl.json',
   prompt: 'perl-scanner',
   match: isRead,

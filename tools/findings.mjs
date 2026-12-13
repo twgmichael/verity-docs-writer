@@ -9,8 +9,14 @@ const WITHDRAWN = /\b(?:withdrawn|withdraw(?:s|ing)? (?:this|the) finding|retrac
 const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const text = (value) => typeof value === 'string' && value.trim() !== '';
 
+// The file a feature was confirmed in, kept in about.json. It is not meant to appear
+// on a page, so a report that it is missing is not a finding.
+const isEvidence = (f) => /about\.json/.test(f?.manifest_source ?? f?.manifest_file ?? '')
+  && /\.evidence\b/.test(f?.manifest_path ?? '');
+
 // { keep: true } or { keep: false, why }.
 export function judge(finding) {
+  if (isEvidence(finding)) return { keep: false, why: 'source evidence is not page content' };
   if (finding?.severity !== 'ERROR') return { keep: true };
   const words = [finding.what_doc_says, finding.what_manifest_says, finding.missing_item, finding.detail, finding.section]
     .filter(text).join(' ');

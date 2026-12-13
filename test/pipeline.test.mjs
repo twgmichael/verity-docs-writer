@@ -104,7 +104,8 @@ test('each run gets its own folders, and --resume returns to one', (t) => {
   writeFileSync(path.join(home, 'drafts', first, 'Home.md'), 'kept');
   ok(run('--resume', first));
   assert.equal(drafts().length, 2);
-  assert.equal(readFileSync(path.join(home, 'drafts', first, 'Home.md'), 'utf8'), 'kept');
+  // A page kept from before is not written again; the script only tidies it.
+  assert.ok(readFileSync(path.join(home, 'drafts', first, 'Home.md'), 'utf8').startsWith('kept'));
   assert.equal(readFileSync(path.join(home, 'drafts', first, 'Routes.md'), 'utf8'), '# Stub page\n');
 
   const refused = run('--out', first);

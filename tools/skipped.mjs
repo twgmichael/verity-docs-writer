@@ -6,6 +6,18 @@ const END = '<!-- /verity:not-read -->';
 // Not source in the first place, so leaving them out hides nothing.
 const NOISE = new Set(['binary', 'not source code']);
 
+// The page without the list this script adds, so the tests never see it.
+export function withoutSkipped(page) {
+  return page.replace(new RegExp(`${START}[\\s\\S]*?${END}\\n*`, 'g'), '');
+}
+
+// The page cut around the script's list: what comes before it, the list, and the rest.
+export function splitSkipped(page) {
+  const found = new RegExp(`${START}[\\s\\S]*?${END}\\n*`).exec(page);
+  if (!found) return { before: page, block: '', after: '' };
+  return { before: page.slice(0, found.index), block: found[0], after: page.slice(found.index + found[0].length) };
+}
+
 export function worthListing(entries) {
   // Dot files are never read, and the page says so.
   const hidden = (e) => e.path.split('/').some((part) => part.startsWith('.'));

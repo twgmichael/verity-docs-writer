@@ -9,4 +9,5 @@ Used for code no dedicated plugin covers.
 - `Components.md`: one `###` section per component, then a table of dependencies.
 - `Entry-Points.md`: a table: Kind | Name | File | Access. Show access `none seen`
   as "none seen in this code", and never as "open".
-- `Data.md`: one `###` section per item, with a table of its fields.
+- `Data.md`: one `###` section per item, with a table of its fields. For an item
+  with no fields to list, leave out the table.
