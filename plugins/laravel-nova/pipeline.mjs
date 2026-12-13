@@ -24,6 +24,7 @@ export async function scan({ root, step, ask, load, batchSize }) {
     ];
     const models = JSON.stringify(await load('models.json'), null, 2);
     const resources = [];
+    const sent = groups.reduce((n, [, files]) => n + files.length, 0);
     for (const [context, files] of groups) {
       for (const [i, batch] of chunk(files, batchSize).entries()) {
         const result = await ask('nova-resource-scanner', `${context} batch ${i + 1}`, [
@@ -37,6 +38,7 @@ export async function scan({ root, step, ask, load, batchSize }) {
       central_resource_count: resources.filter((r) => r.context === 'central').length,
       tenant_resource_count: resources.filter((r) => r.context === 'tenant').length,
       resources,
+      files_read: sent,
       files_skipped: held,
     };
   });

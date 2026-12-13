@@ -185,5 +185,6 @@ export function sourceScan(overrides = {}) {
     return Boolean(key) && !(await load(output))?.[key]?.length;
   }
 
-  return { pickFiles, scan, preview, skipPage };
+  // Plugins built on this scan apply the shared file limits; the summary lists them.
+  return { pickFiles, scan, preview, skipPage, usesLimits: true };
 }

@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { configureProviders, createLlm } from './tools/llm.mjs';
+import { hashInstructions } from './tools/instructions.mjs';
 import { redact, startLog } from './tools/log.mjs';
 import { checkIntegrity, compareFindings } from './tools/check-integrity.mjs';
 import { createSummary } from './tools/summary.mjs';
@@ -1155,6 +1156,10 @@ async function main() {
   const plugins = stack.plugins.map((s) => installed.find((p) => p.id === s.id));
   console.log(`Plugins: ${stack.plugins.map((s) => s.id).join(', ')}`);
   SUMMARY.setRun({ plugins: stack.plugins.map((s) => s.id) });
+  // Which instruction files this run used, so two runs can be told apart.
+  const instructions = hashInstructions(VERITY_ROOT, stack.plugins.map((s) => s.id));
+  SUMMARY.setInstructions(instructions);
+  console.log(`Instruction files: ${instructions.files.length}, combined hash ${instructions.combined.slice(0, 12)}`);
   if (plugins.some((p) => p.manifest.detection.strategy === 'fallback')) {
     console.log('No dedicated plugin can run this project, so general detection is used. Results are less detailed.');
   }
@@ -1387,11 +1392,11 @@ async function main() {
     let read = 0;
     let overCount = 0;
     let tooLarge = 0;
-    let usesLimits = false;
+    const usesLimits = plugins.some((p) => p.code.usesLimits);
     const skipped = new Map();
     for (const name of manifests) {
       const result = await load(name);
-      if (typeof result?.files_read === 'number') { usesLimits = true; read += result.files_read; }
+      if (typeof result?.files_read === 'number') read += result.files_read;
       for (const e of result?.files_skipped ?? []) skipped.set(e.path, e);
     }
     for (const e of skipped.values()) {

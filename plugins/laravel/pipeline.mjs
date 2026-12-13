@@ -31,6 +31,7 @@ export async function scan({ root, step, ask, batchSize }) {
       ['tenant', await php(path.join(base, 'Tenant'))],
     ];
     const models = [];
+    const sent = groups.reduce((n, [, files]) => n + files.length, 0);
     for (const [context, files] of groups) {
       for (const [i, batch] of chunk(files, batchSize).entries()) {
         const result = await ask('model-scanner', `${context} batch ${i + 1}`, [`${MODE} Context: ${context} models only.`, '', bundle(batch)]);
@@ -42,6 +43,7 @@ export async function scan({ root, step, ask, batchSize }) {
       central_model_count: inContext(models, 'central'),
       tenant_model_count: inContext(models, 'tenant'),
       models,
+      files_read: sent,
       files_skipped: held,
     };
   });
@@ -51,6 +53,7 @@ export async function scan({ root, step, ask, batchSize }) {
     const { central, tenant } = splitRoutes(await php(path.join(root, 'routes')));
     console.log(`  ↳ route files: ${central.length} central, ${tenant.length} tenant`);
     let middleware = '';
+    let sent = central.length + tenant.length;
     for (const candidate of MIDDLEWARE) {
       try {
         const text = await fs.readFile(path.join(root, candidate), 'utf8');
@@ -58,12 +61,13 @@ export async function scan({ root, step, ask, batchSize }) {
         if (reason) hold(candidate, reason);
         else {
           middleware = `\n=== MIDDLEWARE CONFIG: ${candidate} ===\n${text}`;
+          sent += 1;
           break;
         }
       } catch { /* try the next one */ }
     }
     const found = await ask('route-scanner', 'all', [MODE, '=== CENTRAL ROUTES ===', bundle(central), '', '=== TENANT ROUTES ===', bundle(tenant), middleware]);
-    return { ...found, files_skipped: held };
+    return { ...found, files_read: sent, files_skipped: held };
   });
 
   await step('schema.json', async () => {
@@ -85,6 +89,7 @@ export async function scan({ root, step, ask, batchSize }) {
     return {
       central_migration_count: central.length,
       tenant_migration_count: tenant.length,
+      files_read: central.length + tenant.length,
       files_skipped: held,
       central_tables: await tables(central, 'central', 'central_tables'),
       tenant_tables: await tables(tenant, 'tenant', 'tenant_tables'),

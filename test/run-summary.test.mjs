@@ -109,6 +109,34 @@ test('the summary and the log hold no project text and no project path', (t) => 
   assert.ok(!read(logs, session, 'run-summary.json').includes(repo), 'no path from the project');
 });
 
+test('the summary records the instruction files the run used, with no project text', (t) => {
+  const { run, ok, summary, sessions, logs } = made(t);
+  ok(run());
+  const s = summary();
+  assert.match(s.instructions.combined, /^[0-9a-f]{64}$/);
+  const names = s.instructions.files.map((f) => f.path);
+  assert.ok(names.includes('prompts/doc-writer.md'));
+  assert.ok(names.includes('plugins/laravel/manifest.json'));
+  assert.ok(names.includes('plugins/laravel-nova/manifest.json'));
+  assert.ok(!names.some((n) => /START|AGENTS|CLAUDE|easy-mode|plugins\/perl/.test(n)));
+  assert.ok(s.instructions.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256)));
+  assert.match(read(logs, sessions()[0], 'session.log'), /Instruction files: \d+, combined hash [0-9a-f]{12}/);
+});
+
+test('a Laravel run counts the files its scans read, and has no limits section yet', (t) => {
+  const { repo, run, ok, summary } = made(t);
+  writeFileSync(path.join(repo, 'app/Models/User.php'), '<?php\nclass User {}\n');
+  writeFileSync(path.join(repo, 'app/Models/Post.php'), '<?php\nclass Post {}\n');
+  writeFileSync(path.join(repo, 'database/migrations/2020_01_01_000000_create_posts.php'), '<?php\n');
+  writeFileSync(path.join(repo, 'app/Nova/User.php'), '<?php\nclass User {}\n');
+  ok(run());
+  const s = summary();
+  // two models, the route file, one migration and one Nova resource
+  assert.equal(s.files.read, 5);
+  assert.equal(s.files.not_read, 0);
+  assert.equal(s.limits ?? null, null, 'limits for Laravel wait for the shared limits work');
+});
+
 test('files and limits are counted from the scans', (t) => {
   const { repo, run, ok, summary } = made(t);
   rmSync(path.join(repo, 'routes'), { recursive: true });

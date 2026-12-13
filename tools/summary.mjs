@@ -27,6 +27,7 @@ export function createSummary({ session, command = 'pipeline', dir, now = () => 
     status: null, exit_code: null, resumed_from: null,
     run: { run: null, slug: null, mode: 'advanced', plugins: [], major_language: null },
     providers,
+    instructions: null,
     limits: null,
     files: null,
     calls: { total: 0, tokens_in: null, tokens_out: null, ms: 0, by_step },
@@ -95,6 +96,7 @@ export function createSummary({ session, command = 'pipeline', dir, now = () => 
       providers.fallback = fallback ?? null;
     },
     setLimits(limits) { data.limits = limits; },
+    setInstructions(instructions) { data.instructions = instructions; },
     setFiles(files) { data.files = files; },
     setOutputs(outputs) { Object.assign(data.outputs, outputs); },
     setPages(pages) { data.pages = pages; },
