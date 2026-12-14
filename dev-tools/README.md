@@ -38,7 +38,10 @@ The verdict is **worse** if any of these hold:
 - errors remain at the end
 - a page that existed before is missing, or is under half its size
 - the script and LLM integrity checks agreed before and now differ
-- warnings or dropped findings rose by more than half (from nothing, by two or more)
+- warnings or dropped findings in the last test round rose by more than half (from nothing, by two or more)
+
+The run summary's own warning and dropped totals add up every round, so a run with fix
+rounds would always look worse. The tool compares the last round and shows both.
 
 Calls, tokens and fix rounds are shown but never decide the verdict, because they
 vary from run to run. One run on each side cannot prove a change helped or hurt:

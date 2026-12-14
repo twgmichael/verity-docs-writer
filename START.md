@@ -33,10 +33,19 @@ Read a prompt when you reach its step and follow it. Ignore its `model:` and
 `tools:` lines. Where it says everything is provided in the prompt, you gather
 those inputs yourself by reading the files named.
 
+Do all of the steps below in one go, from step 1 to step 7, without stopping to ask
+whether to continue. The only reasons to stop early are a limit the user must
+decide, a file that holds keys, or three fix rounds with errors left. Finishing
+the scan is not finishing the run: the run is done only when the pages are
+written and all three test reports are saved. Never end a turn with drafts or
+tests "pending". If you cannot go on, say which step you stopped at and why, and
+say the run is not complete.
+
 ### Set up
 
-Name the run `<project-folder-name>-YYYYMMDD-HHMM`. Do not reuse an existing
-folder; add `-2` if needed.
+Name the run `<project-folder-name>-YYYYMMDD-HHMM`, with the time of day, and use that
+name for every folder below, from the first file you save. Never use a word such as
+`setup` in its place. Do not reuse an existing folder; add `-2` if needed.
 
 | What | Where |
 |---|---|

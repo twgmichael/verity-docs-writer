@@ -73,6 +73,22 @@ export function changedFiles(base, now) {
 // A baseline of nothing counts as a rise only when the new run has two or more.
 const rose = (before, now) => (before > 0 ? now > before * 1.5 : now >= 2);
 
+// Warnings and dropped findings in the last test round. The summary's own totals add
+// up every round, so a run with fix rounds always looks worse than one without.
+// Older summaries with no round detail fall back to the totals.
+const CHECKS = ['accuracy', 'completeness', 'integrity'];
+const lastRound = (s) => {
+  const r = s.tests?.length ? s.tests[s.tests.length - 1] : null;
+  return r && CHECKS.some((c) => r[c]) ? r : null;
+};
+const inLast = (s, key, total) => {
+  const r = lastRound(s);
+  if (!r) return total;
+  return CHECKS.reduce((n, c) => n + (r[c]?.[key] ?? 0), 0);
+};
+export const finalWarnings = (s) => inLast(s, 'warnings', s.findings.kept.warnings);
+export const finalDropped = (s) => inLast(s, 'dropped', s.findings.dropped.total);
+
 const disagreements = (s) => {
   const i = s.shadow?.integrity;
   return i ? i.only_script + i.only_llm : null;
@@ -93,8 +109,8 @@ export function judge(base, now) {
   const before = disagreements(base);
   const after = disagreements(now);
   if (before === 0 && after > 0) signals.push(`the script and LLM integrity checks agreed before and now differ (${after})`);
-  if (rose(base.findings.kept.warnings, now.findings.kept.warnings)) signals.push(`warnings rose from ${base.findings.kept.warnings} to ${now.findings.kept.warnings}`);
-  if (rose(base.findings.dropped.total, now.findings.dropped.total)) signals.push(`dropped findings rose from ${base.findings.dropped.total} to ${now.findings.dropped.total}`);
+  if (rose(finalWarnings(base), finalWarnings(now))) signals.push(`warnings in the last round rose from ${finalWarnings(base)} to ${finalWarnings(now)}`);
+  if (rose(finalDropped(base), finalDropped(now))) signals.push(`dropped findings in the last round rose from ${finalDropped(base)} to ${finalDropped(now)}`);
   return { verdict: signals.length ? 'worse' : 'not worse', signals };
 }
 
@@ -109,8 +125,10 @@ export function rows(base, now) {
     ['status', base.status, now.status],
     ['provider / standard model', `${base.providers.primary} / ${base.providers.models.standard.join(', ')}`, `${now.providers.primary} / ${now.providers.models.standard.join(', ')}`],
     ['errors left at the end', base.findings.unresolved, now.findings.unresolved],
-    ['warnings kept', base.findings.kept.warnings, now.findings.kept.warnings],
-    ['findings dropped', base.findings.dropped.total, now.findings.dropped.total],
+    ['warnings in the last round', finalWarnings(base), finalWarnings(now)],
+    ['warnings, all rounds added up', base.findings.kept.warnings, now.findings.kept.warnings],
+    ['findings dropped in the last round', finalDropped(base), finalDropped(now)],
+    ['findings dropped, all rounds added up', base.findings.dropped.total, now.findings.dropped.total],
     ['test rounds', base.tests.length, now.tests.length],
     ['fix rounds', base.fix.rounds, now.fix.rounds],
     ['calls', base.calls.total, now.calls.total],

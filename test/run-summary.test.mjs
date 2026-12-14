@@ -153,7 +153,9 @@ test('a Laravel run counts the files its scans read and records the limits', (t)
   const s = summary();
   // two models, the route file, one migration and one Nova resource
   assert.equal(s.files.read, 5);
-  assert.equal(s.files.not_read, 0);
+  // composer.json is the one file no plugin reads, and it is counted as not read.
+  assert.equal(s.files.not_read, 1);
+  assert.equal(s.files.skipped_total, 1);
   assert.deepEqual([s.limits.files, s.limits.file_kb], [200, 100]);
 });
 
@@ -193,6 +195,8 @@ test('a Laravel run lists the files its plugins do not cover and the folders it 
   assert.ok(!full.includes('vendor/pkg/x.php'), 'a third-party folder is named, not searched');
   // The testers never see the list, so it cannot start a fix round.
   assert.equal(summary().fix.rounds, 0);
+  // The summary counts the same files the home page lists: composer.json and resources/js/app.js.
+  assert.equal(summary().files.not_read, 2);
 });
 
 test('files and limits are counted from the scans', (t) => {

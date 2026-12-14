@@ -42,6 +42,30 @@ GIT HISTORY (what git can and cannot tell us)
 ENTRIES, NEWEST FIRST
 ================================================================
 
+2026-12-14  START.md  (second entry today)
+  CHANGE: before "Set up": do steps 1 to 7 in one go without stopping to ask; the
+          only early stops are a limit the user must decide, a keys file, or three
+          fix rounds with errors left; finishing the scan is not finishing the
+          run; never end a turn with drafts or tests pending, or say which step
+          stopped and that the run is incomplete. "Set up": the run name always
+          carries the time of day, is used from the first saved file, and is never
+          replaced by a word such as "setup".
+  WHY:    an easy-mode run on a smaller model saved the scan, wrote "pending" in its
+          log and ended its turn: no pages, no tests. Its folder was named "setup".
+  STATE:  uncommitted
+  SURE:   certain
+
+2026-12-14  plugins/laravel/pages.md
+  CHANGE: new section "Tables a migration only alters": tables that appear in the
+          scan only because a migration alters them if they exist (no create
+          statement, no columns) get one note and one line of names, not a ###
+          section or an ER diagram entry each; no invented columns or keys.
+  WHY:    one run wrote a three-line stub section and a diagram entry for each of
+          88 such tables (page doubled in size, said nothing); an earlier run
+          wrote one note. The page gave no rule, so runs differed.
+  STATE:  uncommitted
+  SURE:   certain
+
 2026-12-13  START.md  (second entry today)
   CHANGE: step 5 now says to keep every round: copy the three reports into
           round-1/, round-2/ and so on, and the pages as tested into pages/ there;

@@ -67,8 +67,8 @@ test('each hard signal gives "worse"', () => {
     'is missing': { pages: [{ name: 'Home.md', bytes: 1000 }] },
     'under half its size': { pages: [{ name: 'Home.md', bytes: 400 }, { name: 'Data.md', bytes: 500 }] },
     'agreed before and now differ': { shadow: { integrity: { only_script: 1, only_llm: 0 } } },
-    'warnings rose from 4 to 7': { findings: { kept: { errors: 0, warnings: 7 }, dropped: { total: 2 }, unresolved: 0 } },
-    'dropped findings rose from 2 to 4': { findings: { kept: { errors: 0, warnings: 4 }, dropped: { total: 4 }, unresolved: 0 } },
+    'warnings in the last round rose from 4 to 7': { findings: { kept: { errors: 0, warnings: 7 }, dropped: { total: 2 }, unresolved: 0 } },
+    'dropped findings in the last round rose from 2 to 4': { findings: { kept: { errors: 0, warnings: 4 }, dropped: { total: 4 }, unresolved: 0 } },
   };
   for (const [signal, over] of Object.entries(cases)) {
     const result = judge(A, summary('s', 'b', over));
@@ -162,4 +162,17 @@ test('a named baseline is used even when it would not have been picked', (t) => 
   const got = cli(logs, ['--baseline', older.session]);
   assert.equal(got.code, 0);
   assert.ok(got.text.includes(older.session));
+});
+
+test('warnings and dropped findings are compared in the last test round, not added up over rounds', () => {
+  const round = (w, d = 0) => ({ accuracy: { warnings: w, dropped: d }, completeness: { warnings: 0, dropped: 0 }, integrity: { warnings: 0, dropped: 0 } });
+  const one = summary('o', 'a', { tests: [{ round: 1, ...round(4) }], findings: { kept: { errors: 0, warnings: 4 }, dropped: { total: 0 }, unresolved: 0 } });
+  // Four rounds of 4 warnings add up to 16, but the last round has 4.
+  const many = summary('m', 'b', {
+    tests: [1, 2, 3, 4].map((n) => ({ round: n, ...round(4) })),
+    findings: { kept: { errors: 4, warnings: 16 }, dropped: { total: 0 }, unresolved: 0 },
+  });
+  assert.equal(judge(one, many).verdict, 'not worse');
+  const worse = summary('w', 'b', { tests: [{ round: 1, ...round(2) }, { round: 2, ...round(9) }] });
+  assert.ok(judge(one, worse).signals.some((s) => s.includes('last round rose from 4 to 9')));
 });

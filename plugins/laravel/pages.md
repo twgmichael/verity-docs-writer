@@ -80,6 +80,16 @@ page you are writing.
   - Each section contains only the model FQN and the "no migration found" callout
   - Do not document columns, indexes, or foreign keys (none available)
 
+### Tables a migration only alters (all pages that list tables)
+- Some tables appear in the scan only because a migration alters them if they
+  already exist (for example, adds indexes), with no create statement and no
+  columns in the scan. The scan cannot show that they exist in the database.
+- Do not give each of these its own `###` section, and do not put them in the
+  ER diagram. Write one note under the tables section: how many there are,
+  what the migration does to them, that their columns, keys and foreign keys
+  are not in the scan, and a single line listing their names.
+- Never invent columns, keys or relationships for them.
+
 ### Models.md
 - If multi-tenant: open with a callout explaining the Central / Tenant
   model split

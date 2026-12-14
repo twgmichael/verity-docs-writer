@@ -1507,8 +1507,9 @@ async function main() {
     for (const name of manifests) {
       const result = await load(name);
       if (typeof result?.files_read === 'number') read += result.files_read;
-      for (const e of result?.files_skipped ?? []) skipped.set(e.path, e);
     }
+    // The same list the home page shows, including files no plugin covers.
+    for (const e of await unreadEntries()) skipped.set(e.path, e);
     for (const e of skipped.values()) {
       if (/KB file limit/.test(e.reason)) tooLarge += 1;
       else if (/file limit/.test(e.reason)) overCount += 1;
